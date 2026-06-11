@@ -29,7 +29,7 @@ PostgreSQL for data storage.*
 
 Essential:
 - Users can register and log in.
--The system supports role-based access for reporters, developers, and administrators.
+- The system supports role-based access for reporters, developers, and administrators.
 - Administrators can create and manage software projects.
 - Users can submit structured bug reports for a selected project.
 - A bug report includes title, description, steps to reproduce, expected result, actual result, environment details, severity, category, and optional screenshot evidence.
