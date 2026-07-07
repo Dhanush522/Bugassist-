@@ -1,0 +1,52 @@
+package dev.bugassist.service;
+
+import dev.bugassist.domain.BugStatus;
+import dev.bugassist.domain.Project;
+import dev.bugassist.dto.ProjectDtos.*;
+import dev.bugassist.exception.ApiException;
+import dev.bugassist.repository.BugRepository;
+import dev.bugassist.repository.ProjectRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class ProjectService {
+
+    private final ProjectRepository projectRepo;
+    private final BugRepository bugRepo;
+
+    public ProjectService(ProjectRepository projectRepo, BugRepository bugRepo) {
+        this.projectRepo = projectRepo;
+        this.bugRepo = bugRepo;
+    }
+
+    public List<ProjectDto> list() {
+        return projectRepo.findAll().stream().map(p -> {
+            long total = bugRepo.findAll().stream()
+                    .filter(b -> b.getProject().getId().equals(p.getId())).count();
+            long open = bugRepo.findAll().stream()
+                    .filter(b -> b.getProject().getId().equals(p.getId()))
+                    .filter(b -> b.getStatus() != BugStatus.RESOLVED
+                              && b.getStatus() != BugStatus.CLOSED
+                              && b.getStatus() != BugStatus.DUPLICATE).count();
+            return ProjectDto.from(p, total, open);
+        }).toList();
+    }
+
+    public ProjectDto create(CreateProjectRequest req) {
+        String key = req.projectKey().trim().toUpperCase();
+        if (projectRepo.existsByProjectKeyIgnoreCase(key)) {
+            throw ApiException.conflict("A project with key '" + key + "' already exists.");
+        }
+        Project p = new Project(key, req.name().trim(),
+                req.description() == null ? "" : req.description().trim());
+        projectRepo.save(p);
+        return ProjectDto.from(p, 0, 0);
+    }
+
+    public Project require(String id) {
+        return projectRepo.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Project not found: " + id));
+    }
+}

@@ -1,0 +1,138 @@
+package dev.bugassist.domain;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "bugs")
+public class Bug {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private String id;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "project_id")
+    private Project project;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "reporter_id")
+    private User reporter;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "assignee_id")
+    private User assignee;
+
+    // --- structured report fields (essential req #5) ---
+    @Column(nullable = false)
+    private String title;
+
+    @Column(length = 4000)
+    private String description;
+
+    @Column(length = 4000)
+    private String steps;
+
+    @Column(length = 2000)
+    private String expected;
+
+    @Column(length = 2000)
+    private String actual;
+
+    private String browser;
+    private String device;
+    private String category;
+
+    @Enumerated(EnumType.STRING)
+    private Severity severity;
+
+    @Enumerated(EnumType.STRING)
+    private Frequency frequency;
+
+    @Column(length = 4000)
+    private String logs;
+
+    // --- triage / lifecycle ---
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BugStatus status = BugStatus.NEW;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Priority priority = Priority.LOW;
+
+    /** Cached quality score 0-100 (computed by QualityScoreService on save). */
+    @Column(nullable = false)
+    private int quality = 0;
+
+    /** If this bug is a duplicate, the id of the original it was linked to. */
+    private String duplicateOf;
+
+    @Column(nullable = false)
+    private Instant createdAt = Instant.now();
+
+    @Column(nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<Comment> comments = new ArrayList<>();
+
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<Activity> activities = new ArrayList<>();
+
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Attachment> attachments = new ArrayList<>();
+
+    public Bug() { }
+
+    // getters / setters
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public Project getProject() { return project; }
+    public void setProject(Project project) { this.project = project; }
+    public User getReporter() { return reporter; }
+    public void setReporter(User reporter) { this.reporter = reporter; }
+    public User getAssignee() { return assignee; }
+    public void setAssignee(User assignee) { this.assignee = assignee; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public String getSteps() { return steps; }
+    public void setSteps(String steps) { this.steps = steps; }
+    public String getExpected() { return expected; }
+    public void setExpected(String expected) { this.expected = expected; }
+    public String getActual() { return actual; }
+    public void setActual(String actual) { this.actual = actual; }
+    public String getBrowser() { return browser; }
+    public void setBrowser(String browser) { this.browser = browser; }
+    public String getDevice() { return device; }
+    public void setDevice(String device) { this.device = device; }
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+    public Severity getSeverity() { return severity; }
+    public void setSeverity(Severity severity) { this.severity = severity; }
+    public Frequency getFrequency() { return frequency; }
+    public void setFrequency(Frequency frequency) { this.frequency = frequency; }
+    public String getLogs() { return logs; }
+    public void setLogs(String logs) { this.logs = logs; }
+    public BugStatus getStatus() { return status; }
+    public void setStatus(BugStatus status) { this.status = status; }
+    public Priority getPriority() { return priority; }
+    public void setPriority(Priority priority) { this.priority = priority; }
+    public int getQuality() { return quality; }
+    public void setQuality(int quality) { this.quality = quality; }
+    public String getDuplicateOf() { return duplicateOf; }
+    public void setDuplicateOf(String duplicateOf) { this.duplicateOf = duplicateOf; }
+    public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public List<Comment> getComments() { return comments; }
+    public List<Activity> getActivities() { return activities; }
+    public List<Attachment> getAttachments() { return attachments; }
+}
