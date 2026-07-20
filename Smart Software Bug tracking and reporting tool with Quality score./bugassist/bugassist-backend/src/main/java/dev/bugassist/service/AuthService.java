@@ -12,11 +12,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+/**
+ * Registration and login (essential req #1). Passwords are BCrypt-hashed and a
+ * stateless JWT is issued on success.
+ */
 @Service
 public class AuthService {
 
     private static final String[] PALETTE =
-        {"#f2b134", "#35c9b0", "#8b7cf6", "#5b9bf7", "#3ddc97", "#f2668b"};
+        {"#4a5fd0", "#2f8f83", "#6d5ef0", "#3b6fd4", "#2c9c6a", "#c07d1a"};
 
     private final UserRepository userRepo;
     private final PasswordEncoder passwordEncoder;
@@ -40,8 +44,7 @@ public class AuthService {
                 passwordEncoder.encode(req.password()), role);
         user.setColor(PALETTE[(int) (userRepo.count() % PALETTE.length)]);
         userRepo.save(user);
-        String token = jwtService.generateToken(user);
-        return new AuthResponse(token, UserDto.from(user));
+        return new AuthResponse(jwtService.generateToken(user), UserDto.from(user));
     }
 
     public AuthResponse login(LoginRequest req) {
@@ -49,7 +52,6 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(req.email().trim().toLowerCase(), req.password()));
         User user = userRepo.findByEmailIgnoreCase(req.email().trim())
                 .orElseThrow(() -> ApiException.notFound("User not found"));
-        String token = jwtService.generateToken(user);
-        return new AuthResponse(token, UserDto.from(user));
+        return new AuthResponse(jwtService.generateToken(user), UserDto.from(user));
     }
 }

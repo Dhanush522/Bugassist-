@@ -22,8 +22,6 @@ public class BugDtos {
             String severity,
             String frequency,
             String logs,
-            /** When true, submission proceeds even if required fields are missing is NOT allowed;
-             *  this flag only bypasses the recommended-field prompts. */
             boolean acknowledgeRecommended) { }
 
     public record CommentRequest(@NotBlank String text) { }
@@ -31,8 +29,6 @@ public class BugDtos {
     public record UpdateStatusRequest(@NotBlank String status) { }
 
     public record AssignRequest(String developerId) { }
-
-    public record MarkDuplicateRequest(@NotBlank String originalBugId) { }
 
     public record CommentDto(String id, UserDto author, String text, Instant createdAt) {
         public static CommentDto from(Comment c) {
@@ -60,7 +56,7 @@ public class BugDtos {
             UserDto reporter, UserDto assignee,
             String title, String description, String steps, String expected, String actual,
             String browser, String device, String category, String severity, String frequency,
-            String logs, String status, String priority, int quality, String duplicateOf,
+            String logs, String status, String priority, int quality,
             Instant createdAt, Instant updatedAt,
             List<CommentDto> comments, List<ActivityDto> activities, List<AttachmentDto> attachments) {
 
@@ -76,40 +72,24 @@ public class BugDtos {
                     b.getSeverity() == null ? null : b.getSeverity().name(),
                     b.getFrequency() == null ? null : b.getFrequency().name(),
                     b.getLogs(), b.getStatus().name(), b.getPriority().name(),
-                    b.getQuality(), b.getDuplicateOf(), b.getCreatedAt(), b.getUpdatedAt(),
+                    b.getQuality(), b.getCreatedAt(), b.getUpdatedAt(),
                     b.getComments().stream().map(CommentDto::from).toList(),
                     b.getActivities().stream().map(ActivityDto::from).toList(),
                     b.getAttachments().stream().map(AttachmentDto::from).toList());
         }
     }
 
-    /** Quality breakdown line. */
+    /** Quality breakdown line (essential req #7). */
     public record QualityRuleDto(String key, String label, int points, boolean passed) { }
 
     public record QualityDto(int score, String grade, int earned, int max, List<QualityRuleDto> rules) { }
 
     public record FieldDto(String key, String label) { }
 
-    public record DuplicateMatchDto(BugSummaryDto bug, int similarity) { }
-
-    public record BugSummaryDto(String id, String reference, String title, String status) {
-        public static BugSummaryDto from(Bug b) {
-            String ref = b.getProject().getProjectKey() + "-" +
-                    b.getId().substring(Math.max(0, b.getId().length() - 4));
-            return new BugSummaryDto(b.getId(), ref, b.getTitle(), b.getStatus().name());
-        }
-    }
-
+    /** Explainable priority result (essential req #12). */
     public record PriorityDto(String level, int points, List<String> reasons) { }
 
-    public record DeveloperSuggestionDto(UserDto developer, int score, long openLoad, List<String> reasons) { }
-
-    /** Combined triage panel for a bug. */
-    public record TriageDto(PriorityDto priority,
-                            List<DeveloperSuggestionDto> suggestions,
-                            List<DuplicateMatchDto> duplicates) { }
-
-    /** Response after attempting to create a bug when required fields are missing. */
+    /** Response after attempting to create a bug when required fields are missing (req #6). */
     public record MissingInfoResponse(List<FieldDto> missingRequired,
                                       List<FieldDto> missingRecommended) { }
 }

@@ -39,6 +39,7 @@ public class User implements UserDetails {
 
     private String color;
 
+
     public User() { }
 
     public User(String name, String email, String password, Role role) {

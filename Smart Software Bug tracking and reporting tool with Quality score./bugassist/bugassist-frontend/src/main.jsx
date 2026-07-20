@@ -1,0 +1,60 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider, useAuth } from './context/AuthContext'
+import { ToastProvider } from './context/ToastContext'
+import Layout from './components/Layout'
+import { Spinner } from './components/ui'
+import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
+import BugList from './pages/BugList'
+import ReportForm from './pages/ReportForm'
+import Projects from './pages/Projects'
+import Team from './pages/Team'
+import './styles/app.css'
+
+// Guards routes that require authentication.
+function RequireAuth({ children }) {
+  const { user, loading } = useAuth()
+  if (loading) return <Spinner />
+  if (!user) return <Navigate to="/login" replace />
+  return children
+}
+
+// Guards routes that require a specific role.
+function RequireRole({ roles, children }) {
+  const { user } = useAuth()
+  if (!roles.includes(user.role)) return <Navigate to="/" replace />
+  return children
+}
+
+function App() {
+  const { user, loading } = useAuth()
+  if (loading) return <Spinner />
+
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
+        <Route index element={<Dashboard />} />
+        <Route path="bugs" element={<BugList />} />
+        <Route path="report" element={<ReportForm />} />
+        <Route path="projects" element={<RequireRole roles={['ADMIN']}><Projects /></RequireRole>} />
+        <Route path="team" element={<RequireRole roles={['ADMIN']}><Team /></RequireRole>} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <AuthProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </React.StrictMode>
+)

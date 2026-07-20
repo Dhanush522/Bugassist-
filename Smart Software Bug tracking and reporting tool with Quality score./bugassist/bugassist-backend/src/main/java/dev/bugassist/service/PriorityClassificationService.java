@@ -1,9 +1,7 @@
 package dev.bugassist.service;
 
 import dev.bugassist.domain.Bug;
-import dev.bugassist.domain.Frequency;
 import dev.bugassist.domain.Priority;
-import dev.bugassist.domain.Severity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -12,7 +10,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Rule Engine 3 — Priority classification (essential req #12, desirable #4).
+ * Rule Engine — Priority classification (essential req #12, desirable #4).
  * Combines severity, frequency, sensitive category and high-impact keywords
  * into a score, then maps the score to a priority band. Firing reasons are
  * returned so the decision is explainable.

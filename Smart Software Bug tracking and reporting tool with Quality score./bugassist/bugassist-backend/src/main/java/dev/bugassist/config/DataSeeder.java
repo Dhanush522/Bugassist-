@@ -50,7 +50,7 @@ public class DataSeeder implements CommandLineRunner {
         if (!seedEnabled || userRepo.count() > 0) return;
 
         // ----- users -----
-        User admin = user("Dhanush", "admin@bugassist.dev", "admin123", Role.ADMIN, Set.of(), "#f2668b");
+        User admin = user("Ava Reyes", "admin@bugassist.dev", "admin123", Role.ADMIN, Set.of(), "#f2668b");
         User kai   = user("Kai Nakamura", "kai@bugassist.dev", "dev123", Role.DEVELOPER,
                 Set.of("API/Backend", "Database", "Performance", "Authentication"), "#35c9b0");
         User lena  = user("Lena Ortiz", "lena@bugassist.dev", "dev123", Role.DEVELOPER,

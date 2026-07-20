@@ -1,9 +1,23 @@
 package dev.bugassist.domain;
 
-import jakarta.persistence.*;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "bugs")
@@ -63,12 +77,13 @@ public class Bug {
     @Column(nullable = false)
     private Priority priority = Priority.LOW;
 
-    /** Cached quality score 0-100 (computed by QualityScoreService on save). */
+    /**
+     * Cached quality score 0-100 (computed by QualityScoreService on save).
+     */
     @Column(nullable = false)
     private int quality = 0;
 
-    /** If this bug is a duplicate, the id of the original it was linked to. */
-    private String duplicateOf;
+
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
@@ -76,63 +91,192 @@ public class Bug {
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
 
-    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("createdAt ASC")
-    private List<Comment> comments = new ArrayList<>();
+    private Set<Comment> comments = new LinkedHashSet<>();
 
-    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("createdAt ASC")
-    private List<Activity> activities = new ArrayList<>();
+    private Set<Activity> activities = new LinkedHashSet<>();
 
-    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<Attachment> attachments = new ArrayList<>();
+    @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private Set<Attachment> attachments = new LinkedHashSet<>();
 
-    public Bug() { }
+    public Bug() {
+    }
 
     // getters / setters
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-    public Project getProject() { return project; }
-    public void setProject(Project project) { this.project = project; }
-    public User getReporter() { return reporter; }
-    public void setReporter(User reporter) { this.reporter = reporter; }
-    public User getAssignee() { return assignee; }
-    public void setAssignee(User assignee) { this.assignee = assignee; }
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-    public String getSteps() { return steps; }
-    public void setSteps(String steps) { this.steps = steps; }
-    public String getExpected() { return expected; }
-    public void setExpected(String expected) { this.expected = expected; }
-    public String getActual() { return actual; }
-    public void setActual(String actual) { this.actual = actual; }
-    public String getBrowser() { return browser; }
-    public void setBrowser(String browser) { this.browser = browser; }
-    public String getDevice() { return device; }
-    public void setDevice(String device) { this.device = device; }
-    public String getCategory() { return category; }
-    public void setCategory(String category) { this.category = category; }
-    public Severity getSeverity() { return severity; }
-    public void setSeverity(Severity severity) { this.severity = severity; }
-    public Frequency getFrequency() { return frequency; }
-    public void setFrequency(Frequency frequency) { this.frequency = frequency; }
-    public String getLogs() { return logs; }
-    public void setLogs(String logs) { this.logs = logs; }
-    public BugStatus getStatus() { return status; }
-    public void setStatus(BugStatus status) { this.status = status; }
-    public Priority getPriority() { return priority; }
-    public void setPriority(Priority priority) { this.priority = priority; }
-    public int getQuality() { return quality; }
-    public void setQuality(int quality) { this.quality = quality; }
-    public String getDuplicateOf() { return duplicateOf; }
-    public void setDuplicateOf(String duplicateOf) { this.duplicateOf = duplicateOf; }
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
-    public List<Comment> getComments() { return comments; }
-    public List<Activity> getActivities() { return activities; }
-    public List<Attachment> getAttachments() { return attachments; }
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public Project getProject() {
+        return project;
+    }
+
+    public void setProject(Project project) {
+        this.project = project;
+    }
+
+    public User getReporter() {
+        return reporter;
+    }
+
+    public void setReporter(User reporter) {
+        this.reporter = reporter;
+    }
+
+    public User getAssignee() {
+        return assignee;
+    }
+
+    public void setAssignee(User assignee) {
+        this.assignee = assignee;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getSteps() {
+        return steps;
+    }
+
+    public void setSteps(String steps) {
+        this.steps = steps;
+    }
+
+    public String getExpected() {
+        return expected;
+    }
+
+    public void setExpected(String expected) {
+        this.expected = expected;
+    }
+
+    public String getActual() {
+        return actual;
+    }
+
+    public void setActual(String actual) {
+        this.actual = actual;
+    }
+
+    public String getBrowser() {
+        return browser;
+    }
+
+    public void setBrowser(String browser) {
+        this.browser = browser;
+    }
+
+    public String getDevice() {
+        return device;
+    }
+
+    public void setDevice(String device) {
+        this.device = device;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public Severity getSeverity() {
+        return severity;
+    }
+
+    public void setSeverity(Severity severity) {
+        this.severity = severity;
+    }
+
+    public Frequency getFrequency() {
+        return frequency;
+    }
+
+    public void setFrequency(Frequency frequency) {
+        this.frequency = frequency;
+    }
+
+    public String getLogs() {
+        return logs;
+    }
+
+    public void setLogs(String logs) {
+        this.logs = logs;
+    }
+
+    public BugStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(BugStatus status) {
+        this.status = status;
+    }
+
+    public Priority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(Priority priority) {
+        this.priority = priority;
+    }
+
+    public int getQuality() {
+        return quality;
+    }
+
+    public void setQuality(int quality) {
+        this.quality = quality;
+    }
+
+
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public Set<Comment> getComments() {
+        return comments;
+    }
+
+    public Set<Activity> getActivities() {
+        return activities;
+    }
+
+    public Set<Attachment> getAttachments() {
+        return attachments;
+    }
 }

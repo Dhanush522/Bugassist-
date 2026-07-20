@@ -13,7 +13,7 @@
 
     <groupId>dev.bugassist</groupId>
     <artifactId>bugassist-backend</artifactId>
-    <version>1.0.0</version>
+    <version>0.5.0</version>
     <name>BugAssist Backend</name>
     <description>Bug tracking and reporting API with explainable rule-based triage</description>
 

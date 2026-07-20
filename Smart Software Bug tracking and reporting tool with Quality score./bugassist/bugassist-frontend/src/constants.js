@@ -1,0 +1,29 @@
+// Option lists for the report form. Enum values must match the backend enums.
+export const CATEGORIES = [
+  'UI/Frontend', 'API/Backend', 'Database', 'Authentication',
+  'Performance', 'Security', 'Payments', 'Mobile', 'Other',
+]
+export const BROWSERS = ['Chrome', 'Firefox', 'Safari', 'Edge', 'Other / N/A']
+export const DEVICES = ['Desktop', 'Laptop', 'Tablet', 'Mobile', 'Server']
+
+// value = backend enum, label = display text
+export const SEVERITIES = [
+  { value: 'BLOCKER', label: 'Blocker' },
+  { value: 'MAJOR', label: 'Major' },
+  { value: 'MINOR', label: 'Minor' },
+  { value: 'TRIVIAL', label: 'Trivial' },
+]
+export const FREQUENCIES = [
+  { value: 'ALWAYS', label: 'Always' },
+  { value: 'OFTEN', label: 'Often' },
+  { value: 'SOMETIMES', label: 'Sometimes' },
+  { value: 'RARELY', label: 'Rarely' },
+]
+export const STATUSES = [
+  { value: 'NEW', label: 'New' },
+  { value: 'TRIAGED', label: 'Triaged' },
+  { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'RESOLVED', label: 'Resolved' },
+  { value: 'CLOSED', label: 'Closed' },
+  { value: 'DUPLICATE', label: 'Duplicate' },
+]

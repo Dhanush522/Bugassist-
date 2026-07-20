@@ -1,7 +1,6 @@
 package dev.bugassist.service;
 
 import dev.bugassist.domain.*;
-import dev.bugassist.dto.BugDtos;
 import dev.bugassist.dto.BugDtos.*;
 import dev.bugassist.exception.ApiException;
 import dev.bugassist.exception.MissingInfoException;
@@ -15,6 +14,11 @@ import java.util.List;
 import static dev.bugassist.service.ServiceSupport.currentUser;
 import static dev.bugassist.service.ServiceSupport.parseEnum;
 
+/**
+ * Core bug workflow: structured reporting with a missing-information gate,
+ * explainable quality scoring and priority classification, role-scoped listing,
+ * status updates, assignment and comments.
+ */
 @Service
 public class BugService {
 
@@ -24,22 +28,16 @@ public class BugService {
     private final QualityScoreService qualityService;
     private final MissingInfoService missingInfoService;
     private final PriorityClassificationService priorityService;
-    private final DuplicateDetectionService duplicateService;
-    private final DeveloperSuggestionService suggestionService;
 
     public BugService(BugRepository bugRepo, UserRepository userRepo, ProjectService projectService,
                       QualityScoreService qualityService, MissingInfoService missingInfoService,
-                      PriorityClassificationService priorityService,
-                      DuplicateDetectionService duplicateService,
-                      DeveloperSuggestionService suggestionService) {
+                      PriorityClassificationService priorityService) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.projectService = projectService;
         this.qualityService = qualityService;
         this.missingInfoService = missingInfoService;
         this.priorityService = priorityService;
-        this.duplicateService = duplicateService;
-        this.suggestionService = suggestionService;
     }
 
     // ---------- creation ----------
@@ -82,8 +80,7 @@ public class BugService {
 
         Bug saved = bugRepo.save(bug);
         saved.getActivities().add(new Activity(saved, me, "created", "Bug reported"));
-        bugRepo.save(saved);
-        return BugDto.from(saved);
+        return BugDto.from(bugRepo.save(saved));
     }
 
     // ---------- reads ----------
@@ -106,22 +103,7 @@ public class BugService {
         return BugDto.from(bug);
     }
 
-    /** Live duplicate check for an unsaved candidate (used by the report form). */
-    public List<DuplicateMatchDto> checkDuplicates(CreateBugRequest req) {
-        Bug candidate = new Bug();
-        candidate.setTitle(trim(req.title()));
-        candidate.setDescription(trim(req.description()));
-        candidate.setCategory(trim(req.category()));
-        if (req.projectId() != null && !req.projectId().isBlank()) {
-            candidate.setProject(projectService.require(req.projectId()));
-        }
-        return duplicateService.findDuplicates(candidate).stream()
-                .map(m -> new DuplicateMatchDto(BugSummaryDto.from(m.bug()),
-                        (int) Math.round(m.similarity() * 100)))
-                .toList();
-    }
-
-    /** Quality breakdown for an unsaved candidate. */
+    /** Live quality breakdown for an unsaved candidate (used by the report form). */
     public QualityDto previewQuality(CreateBugRequest req) {
         Bug candidate = new Bug();
         candidate.setTitle(trim(req.title()));
@@ -134,32 +116,17 @@ public class BugService {
         candidate.setCategory(trim(req.category()));
         candidate.setSeverity(parseEnum(Severity.class, req.severity()));
         candidate.setLogs(trim(req.logs()));
-        var r = qualityService.evaluate(candidate);
-        return toQualityDto(r);
-    }
-
-    // ---------- triage panel ----------
-    public TriageDto triage(String id) {
-        Bug bug = require(id);
-        var pr = priorityService.classify(bug);
-        var priority = new PriorityDto(pr.level().name(), pr.points(), pr.reasons());
-
-        var suggestions = suggestionService.suggest(bug).stream()
-                .map(s -> new DeveloperSuggestionDto(
-                        dev.bugassist.dto.UserDto.from(s.developer()),
-                        s.score(), s.openLoad(), s.reasons()))
-                .toList();
-
-        var duplicates = duplicateService.findDuplicates(bug).stream()
-                .map(m -> new DuplicateMatchDto(BugSummaryDto.from(m.bug()),
-                        (int) Math.round(m.similarity() * 100)))
-                .toList();
-
-        return new TriageDto(priority, suggestions, duplicates);
+        return toQualityDto(qualityService.evaluate(candidate));
     }
 
     public QualityDto quality(String id) {
         return toQualityDto(qualityService.evaluate(require(id)));
+    }
+
+    /** Explainable priority for a saved bug (essential req #12). */
+    public PriorityDto priority(String id) {
+        var pr = priorityService.classify(require(id));
+        return new PriorityDto(pr.level().name(), pr.points(), pr.reasons());
     }
 
     // ---------- actions (developer / admin) ----------
@@ -205,19 +172,6 @@ public class BugService {
         bug.getComments().add(new Comment(bug, me, text.trim()));
         bug.getActivities().add(new Activity(bug, me, "comment", "Added a comment"));
         bug.setUpdatedAt(Instant.now());
-        return BugDto.from(bugRepo.save(bug));
-    }
-
-    @Transactional
-    public BugDto markDuplicate(String id, String originalId) {
-        requireAdmin();
-        Bug bug = require(id);
-        Bug original = require(originalId);
-        bug.setStatus(BugStatus.DUPLICATE);
-        bug.setDuplicateOf(original.getId());
-        bug.setUpdatedAt(Instant.now());
-        bug.getActivities().add(new Activity(bug, currentUser(), "duplicate",
-                "Marked as duplicate of \"" + original.getTitle() + "\""));
         return BugDto.from(bugRepo.save(bug));
     }
 

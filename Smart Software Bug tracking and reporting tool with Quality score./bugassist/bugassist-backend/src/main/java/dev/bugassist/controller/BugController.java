@@ -26,23 +26,18 @@ public class BugController {
     @GetMapping("/{id}")
     public BugDto get(@PathVariable String id) { return bugService.get(id); }
 
-    // ---- live helpers for the report form ----
+    // ---- live helper for the report form ----
     @PostMapping("/preview/quality")
     public QualityDto previewQuality(@RequestBody CreateBugRequest req) {
         return bugService.previewQuality(req);
     }
 
-    @PostMapping("/preview/duplicates")
-    public List<DuplicateMatchDto> previewDuplicates(@RequestBody CreateBugRequest req) {
-        return bugService.checkDuplicates(req);
-    }
-
-    // ---- triage panel (priority reasons, dev suggestions, duplicates) ----
-    @GetMapping("/{id}/triage")
-    public TriageDto triage(@PathVariable String id) { return bugService.triage(id); }
-
     @GetMapping("/{id}/quality")
     public QualityDto quality(@PathVariable String id) { return bugService.quality(id); }
+
+    /** Explainable priority (reasons the level was chosen). */
+    @GetMapping("/{id}/priority")
+    public PriorityDto priority(@PathVariable String id) { return bugService.priority(id); }
 
     // ---- actions ----
     @PutMapping("/{id}/status")
@@ -58,10 +53,5 @@ public class BugController {
     @PostMapping("/{id}/comments")
     public BugDto comment(@PathVariable String id, @Valid @RequestBody CommentRequest req) {
         return bugService.addComment(id, req.text());
-    }
-
-    @PutMapping("/{id}/duplicate")
-    public BugDto markDuplicate(@PathVariable String id, @Valid @RequestBody MarkDuplicateRequest req) {
-        return bugService.markDuplicate(id, req.originalBugId());
     }
 }
