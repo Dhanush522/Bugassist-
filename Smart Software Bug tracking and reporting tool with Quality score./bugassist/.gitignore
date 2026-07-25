@@ -1,0 +1,56 @@
+# ===== Node / React / Vite (frontend) =====
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+.vite/
+.cache/
+*.local
+
+# npm / yarn / pnpm logs & lockfile debris
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# ===== Java / Maven / Spring Boot (backend) =====
+target/
+**/target/
+*.class
+*.jar
+*.war
+!**/.mvn/wrapper/maven-wrapper.jar
+.mvn/timing.properties
+hs_err_pid*.log
+replay_pid*.log
+
+# ===== Uploaded files / runtime data =====
+uploads/
+**/uploads/
+*.log
+logs/
+
+# ===== Secrets / local config (DO NOT COMMIT) =====
+# application.properties contains DB password + API keys — keep it OUT of git.
+# Commit an application.properties.example with placeholders instead.
+**/application-local.properties
+.env
+.env.*
+!.env.example
+
+# ===== IDE / editor =====
+.idea/
+*.iml
+.vscode/
+*.swp
+*~
+.project
+.classpath
+.settings/
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini
