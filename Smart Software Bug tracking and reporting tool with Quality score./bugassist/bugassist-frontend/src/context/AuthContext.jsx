@@ -27,17 +27,19 @@ export function AuthProvider({ children }) {
     setUser(data.user)
   }
 
-  const login = async (email, password) => {
-    const data = await authApi.login(email, password)
-    persist(data)
-    return data.user
+  // Persist only once a step reaches AUTHENTICATED (OTP flows return OTP_SENT first).
+  const handle = (step) => {
+    if (step?.status === 'AUTHENTICATED') persist({ token: step.token, user: step.user })
+    return step
   }
 
-  const register = async (name, email, password, role) => {
-    const data = await authApi.register(name, email, password, role)
-    persist(data)
-    return data.user
-  }
+  const login = async (email, password) => handle(await authApi.login(email, password))
+  const register = async (name, email, password, role) => handle(await authApi.register(name, email, password, role))
+  const verifyRegistration = async (email, code) => handle(await authApi.verifyRegistration(email, code))
+  const verifyLogin = async (email, code) => handle(await authApi.verifyLogin(email, code))
+  const resend = (email, purpose) => authApi.resend(email, purpose)
+  const forgotPassword = (email) => authApi.forgotPassword(email)
+  const resetPassword = async (email, code, newPassword) => handle(await authApi.resetPassword(email, code, newPassword))
 
   const logout = () => {
     localStorage.removeItem('bugassist_token')
@@ -46,7 +48,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyRegistration, verifyLogin, resend, forgotPassword, resetPassword, logout }}>
       {children}
     </AuthContext.Provider>
   )

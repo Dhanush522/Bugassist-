@@ -54,6 +54,20 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- H2 — in-memory DB for the 'h2' dev/demo profile only.
+             Production uses PostgreSQL; run with -Dspring-boot.run.profiles=h2. -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Mail — sends OTP / verification / reset codes by email (JavaMailSender). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- JWT (jjwt) -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

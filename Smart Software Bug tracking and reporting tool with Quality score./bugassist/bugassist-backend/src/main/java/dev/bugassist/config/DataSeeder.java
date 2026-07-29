@@ -50,7 +50,8 @@ public class DataSeeder implements CommandLineRunner {
         if (!seedEnabled || userRepo.count() > 0) return;
 
         // ----- users -----
-        User admin = user("Ava Reyes", "admin@bugassist.dev", "admin123", Role.ADMIN, Set.of(), "#f2668b");
+        // Admin uses the project inbox so the login 2FA code can actually be received (roles are admin-assigned).
+        User admin = user("Ava Reyes", "dhanush@gmail.com", "admin123", Role.ADMIN, Set.of(), "#f2668b");
         User kai   = user("Kai Nakamura", "kai@bugassist.dev", "dev123", Role.DEVELOPER,
                 Set.of("API/Backend", "Database", "Performance", "Authentication"), "#35c9b0");
         User lena  = user("Lena Ortiz", "lena@bugassist.dev", "dev123", Role.DEVELOPER,
@@ -123,6 +124,7 @@ public class DataSeeder implements CommandLineRunner {
         User u = new User(name, email, encoder.encode(pass), role);
         u.setSkills(new java.util.HashSet<>(skills));
         u.setColor(color);
+        u.setEmailVerified(true);   // demo accounts are pre-verified
         return u;
     }
 

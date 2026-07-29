@@ -39,6 +39,9 @@ public class User implements UserDetails {
 
     private String color;
 
+    /** Whether the account's email has been verified via OTP (null = treated as verified, for legacy rows). */
+    private Boolean emailVerified;
+
 
     public User() { }
 
@@ -75,4 +78,7 @@ public class User implements UserDetails {
     public void setSkills(Set<String> skills) { this.skills = skills; }
     public String getColor() { return color; }
     public void setColor(String color) { this.color = color; }
+    public Boolean getEmailVerified() { return emailVerified; }
+    public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+    public boolean isEmailVerified() { return !Boolean.FALSE.equals(emailVerified); }
 }
