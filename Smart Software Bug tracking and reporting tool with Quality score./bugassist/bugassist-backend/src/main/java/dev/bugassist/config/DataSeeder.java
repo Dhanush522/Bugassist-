@@ -51,7 +51,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // ----- users -----
         // Admin uses the project inbox so the login 2FA code can actually be received (roles are admin-assigned).
-        User admin = user("Ava Reyes", "dhanush@gmail.com", "admin123", Role.ADMIN, Set.of(), "#f2668b");
+        User admin = user("Ava Reyes", "bugassistproject@gmail.com", "admin123", Role.ADMIN, Set.of(), "#f2668b");
         User kai   = user("Kai Nakamura", "kai@bugassist.dev", "dev123", Role.DEVELOPER,
                 Set.of("API/Backend", "Database", "Performance", "Authentication"), "#35c9b0");
         User lena  = user("Lena Ortiz", "lena@bugassist.dev", "dev123", Role.DEVELOPER,

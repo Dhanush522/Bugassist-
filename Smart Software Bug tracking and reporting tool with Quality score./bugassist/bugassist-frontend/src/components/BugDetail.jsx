@@ -51,6 +51,19 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
     try { await bugsApi.addComment(bugId, comment.trim()); setComment(''); refresh() }
     catch (e) { push(apiError(e), 'bad') }
   }
+  const openAttachment = async (att) => {
+    try {
+      const blob = await bugsApi.attachmentBlob(bugId, att.id)
+      window.open(URL.createObjectURL(blob), '_blank')
+    } catch (e) { push(apiError(e), 'bad') }
+  }
+  const addEvidence = async (fileList) => {
+    for (const file of Array.from(fileList)) {
+      try { await bugsApi.uploadAttachment(bugId, file) }
+      catch (e) { push(`Could not upload ${file.name}: ${apiError(e)}`, 'bad') }
+    }
+    refresh()
+  }
 
   if (!bug) {
     return <Modal title="Loading…" onClose={onClose}><Spinner /></Modal>
@@ -105,6 +118,19 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                 {' '}(rule score {priority.points}).
               </div>
             )}
+            <div style={{ marginTop: 14 }}>
+              <div className="sec-label">Evidence</div>
+              {(bug.attachments || []).length === 0 && <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>No files attached.</div>}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {(bug.attachments || []).map((a) => (
+                  <AttachmentThumb key={a.id} bugId={bugId} att={a} onOpen={openAttachment} />
+                ))}
+              </div>
+              <div style={{ marginTop: 8 }}>
+                <input type="file" multiple accept="image/*,.pdf,.txt,.json,.zip"
+                  onChange={(e) => addEvidence(e.target.files)} style={{ fontSize: 12 }} />
+              </div>
+            </div>
           </div>
           <div style={{ width: 180 }}>
             <MetaRow k="Browser" v={bug.browser || '—'} />
@@ -182,6 +208,31 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
         </div>
       )}
     </Modal>
+  )
+}
+
+function AttachmentThumb({ bugId, att, onOpen }) {
+  const [url, setUrl] = useState(null)
+  const isImg = (att.contentType || '').startsWith('image/')
+  useEffect(() => {
+    if (!isImg) return
+    let obj
+    bugsApi.attachmentBlob(bugId, att.id).then((b) => { obj = URL.createObjectURL(b); setUrl(obj) }).catch(() => {})
+    return () => { if (obj) URL.revokeObjectURL(obj) }
+  }, [att.id])
+  return (
+    <div style={{ width: 84 }}>
+      {isImg && url ? (
+        <img src={url} alt={att.filename} onClick={() => onOpen(att)}
+          style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)', cursor: 'pointer' }} />
+      ) : (
+        <div onClick={() => onOpen(att)} title={att.filename}
+          style={{ width: 84, height: 84, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel2)', display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 11, fontWeight: 700, color: 'var(--muted)' }}>
+          {(att.filename.split('.').pop() || 'file').toUpperCase()}
+        </div>
+      )}
+      <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={att.filename}>{att.filename}</div>
+    </div>
   )
 }
 

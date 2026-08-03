@@ -7,6 +7,7 @@ import dev.bugassist.exception.MissingInfoException;
 import dev.bugassist.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -28,16 +29,18 @@ public class BugService {
     private final QualityScoreService qualityService;
     private final MissingInfoService missingInfoService;
     private final PriorityClassificationService priorityService;
+    private final StorageService storageService;
 
     public BugService(BugRepository bugRepo, UserRepository userRepo, ProjectService projectService,
                       QualityScoreService qualityService, MissingInfoService missingInfoService,
-                      PriorityClassificationService priorityService) {
+                      PriorityClassificationService priorityService, StorageService storageService) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.projectService = projectService;
         this.qualityService = qualityService;
         this.missingInfoService = missingInfoService;
         this.priorityService = priorityService;
+        this.storageService = storageService;
     }
 
     // ---------- creation ----------
@@ -173,6 +176,38 @@ public class BugService {
         bug.getActivities().add(new Activity(bug, me, "comment", "Added a comment"));
         bug.setUpdatedAt(Instant.now());
         return BugDto.from(bugRepo.save(bug));
+    }
+
+    // ---------- file evidence (screenshots / attachments) ----------
+    public record AttachmentContent(byte[] data, String contentType, String filename) { }
+
+    @Transactional
+    public BugDto addAttachment(String id, MultipartFile file) {
+        Bug bug = require(id);
+        User me = currentUser();
+        // Reporters may only attach to their own bugs; developers/admins to any.
+        if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
+            throw ApiException.forbidden("You can only attach files to bugs you reported.");
+        }
+        var stored = storageService.store(file);
+        bug.getAttachments().add(new Attachment(bug, stored.filename(), stored.storagePath(),
+                stored.contentType(), stored.size()));
+        bug.getActivities().add(new Activity(bug, me, "attachment", "Added evidence: " + stored.filename()));
+        bug.setUpdatedAt(Instant.now());
+        return BugDto.from(bugRepo.save(bug));
+    }
+
+    public AttachmentContent readAttachment(String bugId, String attachmentId) {
+        Bug bug = require(bugId);
+        User me = currentUser();
+        if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
+            throw ApiException.forbidden("You can only view attachments on bugs you reported.");
+        }
+        Attachment att = bug.getAttachments().stream()
+                .filter(a -> a.getId().equals(attachmentId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("Attachment not found."));
+        return new AttachmentContent(storageService.read(att.getStoragePath()),
+                att.getContentType(), att.getFilename());
     }
 
     // ---------- helpers ----------

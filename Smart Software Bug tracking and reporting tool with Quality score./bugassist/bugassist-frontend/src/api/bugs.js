@@ -23,4 +23,15 @@ export const bugsApi = {
 
   addComment: (id, text) =>
     client.post(`/bugs/${id}/comments`, { text }).then((r) => r.data),
+
+  // --- file evidence (screenshots / attachments) ---
+  // Content-Type undefined lets the browser set multipart/form-data + boundary.
+  uploadAttachment: (id, file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return client.post(`/bugs/${id}/attachments`, fd, { headers: { 'Content-Type': undefined } }).then((r) => r.data)
+  },
+
+  attachmentBlob: (id, attachmentId) =>
+    client.get(`/bugs/${id}/attachments/${attachmentId}`, { responseType: 'blob' }).then((r) => r.data),
 }

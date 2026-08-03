@@ -3,7 +3,13 @@ package dev.bugassist.controller;
 import dev.bugassist.dto.BugDtos.*;
 import dev.bugassist.service.BugService;
 import jakarta.validation.Valid;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -53,5 +59,24 @@ public class BugController {
     @PostMapping("/{id}/comments")
     public BugDto comment(@PathVariable String id, @Valid @RequestBody CommentRequest req) {
         return bugService.addComment(id, req.text());
+    }
+
+    // ---- file evidence: screenshot / attachment upload & download (essential req #5) ----
+    @PostMapping("/{id}/attachments")
+    public BugDto uploadAttachment(@PathVariable String id, @RequestParam("file") MultipartFile file) {
+        return bugService.addAttachment(id, file);
+    }
+
+    @GetMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<Resource> downloadAttachment(@PathVariable String id,
+                                                       @PathVariable String attachmentId) {
+        var content = bugService.readAttachment(id, attachmentId);
+        MediaType type;
+        try { type = MediaType.parseMediaType(content.contentType()); }
+        catch (Exception e) { type = MediaType.APPLICATION_OCTET_STREAM; }
+        return ResponseEntity.ok()
+                .contentType(type)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + content.filename() + "\"")
+                .body(new ByteArrayResource(content.data()));
     }
 }

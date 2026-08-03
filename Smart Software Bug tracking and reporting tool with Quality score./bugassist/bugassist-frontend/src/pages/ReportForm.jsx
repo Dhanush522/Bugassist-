@@ -33,6 +33,7 @@ export default function ReportForm() {
   const [touched, setTouched] = useState({})
   const [missing, setMissing] = useState(null)
   const [quality, setQuality] = useState({ score: 0, grade: 'Poor', earned: 0, max: 100, rules: [] })
+  const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -68,6 +69,11 @@ export default function ReportForm() {
     setBusy(true)
     try {
       const bug = await bugsApi.create(f)
+      // Upload any selected screenshots/evidence to the new bug.
+      for (const file of files) {
+        try { await bugsApi.uploadAttachment(bug.id, file) }
+        catch (e) { push(`Could not upload ${file.name}: ${apiError(e)}`, 'bad') }
+      }
       push(`Bug submitted — quality ${bug.quality}/100, priority ${cap(bug.priority)}`, 'ok')
       navigate('/bugs')
     } catch (e) {
@@ -184,9 +190,46 @@ export default function ReportForm() {
             placeholder="Paste any console output, stack trace or error text." />
         </div>
 
+        <div className="field">
+          <label>Screenshot / file evidence</label>
+          <input type="file" multiple accept="image/*,.pdf,.txt,.json,.zip"
+            onChange={(e) => setFiles((cur) => [...cur, ...Array.from(e.target.files)])}
+            style={{ fontSize: 12.5 }} />
+          <div className="hint">
+            {files.length > 0
+              ? `${files.length} file(s) ready — attached automatically when you submit.`
+              : 'Optional. Images, PDF, text, JSON or zip (max 5 MB each). A screenshot makes a report much clearer.'}
+          </div>
+          {files.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {files.map((file, i) => {
+                const isImg = (file.type || '').startsWith('image/')
+                return (
+                  <div key={i} style={{ width: 84 }}>
+                    {isImg ? (
+                      <img src={URL.createObjectURL(file)} alt={file.name}
+                        style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} />
+                    ) : (
+                      <div style={{ width: 84, height: 84, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel2)', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, color: 'var(--muted)' }}>
+                        {(file.name.split('.').pop() || 'file').toUpperCase()}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                      <span style={{ fontSize: 10.5, color: 'var(--faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }} title={file.name}>{file.name}</span>
+                      <button type="button" title="Remove"
+                        onClick={() => setFiles((fs) => fs.filter((_, k) => k !== i))}
+                        style={{ color: 'var(--rose)', fontWeight: 700 }}>x</button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         <div className="divider" />
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn ghost" onClick={() => { setF({ ...BLANK, projectId: projects[0]?.id || '' }); setTouched({}) }}>Clear</button>
+          <button className="btn ghost" onClick={() => { setF({ ...BLANK, projectId: projects[0]?.id || '' }); setTouched({}); setFiles([]) }}>Clear</button>
           <button className="btn pri" onClick={submit} disabled={busy}>
             <Icon name="check" size={15} />{busy ? 'Submitting…' : 'Submit report'}
           </button>
