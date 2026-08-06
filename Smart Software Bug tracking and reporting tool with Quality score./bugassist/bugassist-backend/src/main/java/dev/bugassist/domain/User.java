@@ -42,6 +42,17 @@ public class User implements UserDetails {
     /** Whether the account's email has been verified via OTP (null = treated as verified, for legacy rows). */
     private Boolean emailVerified;
 
+    /** Optional profile details the user can edit themselves. */
+    @Column(length = 1000)
+    private String bio;
+    @Column(length = 1000)
+    private String experience;
+
+    /** True once the account is blocked (e.g. repeated gibberish reports). */
+    private Boolean blocked;
+
+    /** Count of consecutive gibberish/placeholder reports submitted. */
+    private Integer gibberishStrikes;
 
     public User() { }
 
@@ -60,7 +71,7 @@ public class User implements UserDetails {
     @Override public String getUsername() { return email; }
     @Override public String getPassword() { return password; }
     @Override public boolean isAccountNonExpired() { return true; }
-    @Override public boolean isAccountNonLocked() { return true; }
+    @Override public boolean isAccountNonLocked() { return !Boolean.TRUE.equals(blocked); }
     @Override public boolean isCredentialsNonExpired() { return true; }
     @Override public boolean isEnabled() { return true; }
 
@@ -81,4 +92,12 @@ public class User implements UserDetails {
     public Boolean getEmailVerified() { return emailVerified; }
     public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
     public boolean isEmailVerified() { return !Boolean.FALSE.equals(emailVerified); }
+    public String getBio() { return bio; }
+    public void setBio(String bio) { this.bio = bio; }
+    public String getExperience() { return experience; }
+    public void setExperience(String experience) { this.experience = experience; }
+    public boolean isBlocked() { return Boolean.TRUE.equals(blocked); }
+    public void setBlocked(Boolean blocked) { this.blocked = blocked; }
+    public int getGibberishStrikes() { return gibberishStrikes == null ? 0 : gibberishStrikes; }
+    public void setGibberishStrikes(int n) { this.gibberishStrikes = n; }
 }

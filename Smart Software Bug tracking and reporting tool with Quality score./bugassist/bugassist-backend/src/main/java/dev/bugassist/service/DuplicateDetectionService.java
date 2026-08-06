@@ -1,0 +1,102 @@
+package dev.bugassist.service;
+
+import dev.bugassist.domain.Bug;
+import dev.bugassist.domain.BugStatus;
+import dev.bugassist.repository.BugRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+
+/**
+ * Rule Engine 2 — Duplicate detection (essential req #12).
+ *
+ * <p>Uses a <strong>TF&ndash;IDF + cosine similarity</strong> model (see
+ * {@link NlpSupport}). This is a standard Information-Retrieval technique:
+ * distinctive words such as "debit" or "timeout" are weighted up while
+ * boilerplate words are weighted down, so the similarity score reflects
+ * meaningful overlap rather than shared filler. Small, transparent boosts are
+ * added when two reports share a project or category. The whole computation is
+ * deterministic and explainable.</p>
+ */
+@Service
+public class DuplicateDetectionService {
+
+    /** Minimum blended similarity for a candidate to be surfaced as a possible duplicate. */
+    private static final double THRESHOLD = 0.18;
+
+    private final BugRepository bugRepo;
+    private final NlpSupport nlp;
+
+    public DuplicateDetectionService(BugRepository bugRepo, NlpSupport nlp) {
+        this.bugRepo = bugRepo;
+        this.nlp = nlp;
+    }
+
+    public record Match(Bug bug, double similarity) { }
+
+    private String textOf(Bug b) {
+        return (b.getTitle() == null ? "" : b.getTitle()) + " "
+             + (b.getDescription() == null ? "" : b.getDescription()) + " "
+             + (b.getSteps() == null ? "" : b.getSteps()) + " "
+             + (b.getActual() == null ? "" : b.getActual());
+    }
+
+    /** Field-based boosts shared by findDuplicates and single-pair similarity. */
+    private double boost(Bug a, Bug b) {
+        double boost = 0;
+        if (a.getProject() != null && b.getProject() != null
+                && Objects.equals(a.getProject().getId(), b.getProject().getId())) boost += 0.06;
+        if (a.getCategory() != null && a.getCategory().equals(b.getCategory())) boost += 0.05;
+        return boost;
+    }
+
+    /**
+     * Similarity of a candidate against one other bug, computed with an IDF model
+     * built over just the two documents. Used by the contrastive engine for a
+     * specific pair.
+     */
+    public double similarity(Bug candidate, Bug other) {
+        List<String> ca = nlp.tokenize(textOf(candidate));
+        List<String> ob = nlp.tokenize(textOf(other));
+        Map<String, Double> idf = nlp.buildIdf(List.of(ca, ob));
+        double cos = nlp.cosine(nlp.tfidf(ca, idf), nlp.tfidf(ob, idf));
+        return Math.min(1.0, cos + boost(candidate, other));
+    }
+
+    /**
+     * Find likely duplicates for a candidate (persisted or transient). Builds a
+     * TF&ndash;IDF space over the whole open-bug corpus so term weights reflect
+     * how common each word is across the project's history.
+     */
+    public List<Match> findDuplicates(Bug candidate) {
+        String excludeId = candidate.getId() == null ? "__none__" : candidate.getId();
+        List<Bug> pool = new ArrayList<>();
+        for (Bug b : bugRepo.findDuplicateCandidates(excludeId)) {
+            if (b.getStatus() != BugStatus.DUPLICATE) pool.add(b);
+        }
+        if (pool.isEmpty()) return List.of();
+
+        // Build the corpus: every candidate document plus the new report.
+        List<List<String>> corpus = new ArrayList<>(pool.size() + 1);
+        List<List<String>> poolTokens = new ArrayList<>(pool.size());
+        for (Bug b : pool) {
+            List<String> t = nlp.tokenize(textOf(b));
+            poolTokens.add(t);
+            corpus.add(t);
+        }
+        List<String> candTokens = nlp.tokenize(textOf(candidate));
+        corpus.add(candTokens);
+
+        Map<String, Double> idf = nlp.buildIdf(corpus);
+        Map<String, Double> candVec = nlp.tfidf(candTokens, idf);
+
+        List<Match> matches = new ArrayList<>();
+        for (int i = 0; i < pool.size(); i++) {
+            double cos = nlp.cosine(candVec, nlp.tfidf(poolTokens.get(i), idf));
+            double sim = Math.min(1.0, cos + boost(candidate, pool.get(i)));
+            if (sim >= THRESHOLD) matches.add(new Match(pool.get(i), sim));
+        }
+        matches.sort((x, y) -> Double.compare(y.similarity(), x.similarity()));
+        return matches.size() > 4 ? matches.subList(0, 4) : matches;
+    }
+}

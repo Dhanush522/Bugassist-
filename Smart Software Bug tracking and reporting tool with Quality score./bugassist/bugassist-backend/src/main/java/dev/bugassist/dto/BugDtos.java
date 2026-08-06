@@ -30,6 +30,16 @@ public class BugDtos {
 
     public record AssignRequest(String developerId) { }
 
+    public record MarkDuplicateRequest(@NotBlank String originalBugId) { }
+
+    public record MarkRelatedRequest(@NotBlank String otherBugId) { }
+
+    public record RequestInfoRequest(String otherBugId, String message) { }
+
+    public record InterviewAnswerDto(String topic, String question, String answer) { }
+
+    public record InterviewAnswersRequest(List<InterviewAnswerDto> answers) { }
+
     public record CommentDto(String id, UserDto author, String text, Instant createdAt) {
         public static CommentDto from(Comment c) {
             return new CommentDto(c.getId(), UserDto.from(c.getAuthor()), c.getText(), c.getCreatedAt());
@@ -56,7 +66,7 @@ public class BugDtos {
             UserDto reporter, UserDto assignee,
             String title, String description, String steps, String expected, String actual,
             String browser, String device, String category, String severity, String frequency,
-            String logs, String status, String priority, int quality,
+            String logs, String status, String priority, int quality, String duplicateOf,
             Instant createdAt, Instant updatedAt,
             List<CommentDto> comments, List<ActivityDto> activities, List<AttachmentDto> attachments) {
 
@@ -72,7 +82,7 @@ public class BugDtos {
                     b.getSeverity() == null ? null : b.getSeverity().name(),
                     b.getFrequency() == null ? null : b.getFrequency().name(),
                     b.getLogs(), b.getStatus().name(), b.getPriority().name(),
-                    b.getQuality(), b.getCreatedAt(), b.getUpdatedAt(),
+                    b.getQuality(), b.getDuplicateOf(), b.getCreatedAt(), b.getUpdatedAt(),
                     b.getComments().stream().map(CommentDto::from).toList(),
                     b.getActivities().stream().map(ActivityDto::from).toList(),
                     b.getAttachments().stream().map(AttachmentDto::from).toList());
@@ -88,6 +98,52 @@ public class BugDtos {
 
     /** Explainable priority result (essential req #12). */
     public record PriorityDto(String level, int points, List<String> reasons) { }
+
+    // ---- duplicate detection + contrastive triage ----
+
+    public record DuplicateMatchDto(BugSummaryDto bug, int similarity) { }
+
+    public record BugSummaryDto(String id, String reference, String title, String status) {
+        public static BugSummaryDto from(Bug b) {
+            String ref = b.getProject().getProjectKey() + "-" +
+                    b.getId().substring(Math.max(0, b.getId().length() - 4));
+            return new BugSummaryDto(b.getId(), ref, b.getTitle(), b.getStatus().name());
+        }
+    }
+
+    public record DeveloperSuggestionDto(UserDto developer, int score, long openLoad,
+                                         List<String> reasons, boolean skillMatch, int confidence) { }
+
+    /** Priority de-inflation: reporter's severity vs grounded priority. */
+    public record DeinflationDto(String reporterSeverity, String reporterImplied,
+                                 String groundedPriority, boolean inflated, String note) { }
+
+    /** Anti-bounce routing recommendation. */
+    public record RoutingDto(boolean routeToTriage, String reason) { }
+
+    /** One structured-field comparison line in the contrastive view. */
+    public record FieldDiffDto(String label, String valueThis, String valueOther, boolean same) { }
+
+    /** Contrastive duplicate analysis of this bug against one other report. */
+    public record ContrastiveDto(BugSummaryDto other, int similarity,
+                                 List<String> whySame, List<String> whyDifferent,
+                                 List<FieldDiffDto> fields,
+                                 String recommendation, String recommendationReason, int confidence) { }
+
+    /** Combined triage panel for a bug. */
+    public record TriageDto(PriorityDto priority,
+                            DeinflationDto deinflation,
+                            List<DeveloperSuggestionDto> suggestions,
+                            RoutingDto routing,
+                            List<DuplicateMatchDto> duplicates,
+                            List<ContrastiveDto> contrasts) { }
+
+    // ---- adaptive interview ----
+    public record InterviewQuestionDto(String topic, String question, int importance, String category) { }
+
+    public record InterviewDto(String category, List<InterviewQuestionDto> questions) { }
+
+    public record InterviewResultDto(int qualityBefore, int qualityAfter, BugDto bug) { }
 
     /** Response after attempting to create a bug when required fields are missing (req #6). */
     public record MissingInfoResponse(List<FieldDto> missingRequired,

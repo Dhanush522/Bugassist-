@@ -38,12 +38,37 @@ public class BugController {
         return bugService.previewQuality(req);
     }
 
+    @PostMapping("/preview/duplicates")
+    public List<DuplicateMatchDto> previewDuplicates(@RequestBody CreateBugRequest req) {
+        return bugService.checkDuplicates(req);
+    }
+
     @GetMapping("/{id}/quality")
     public QualityDto quality(@PathVariable String id) { return bugService.quality(id); }
 
     /** Explainable priority (reasons the level was chosen). */
     @GetMapping("/{id}/priority")
     public PriorityDto priority(@PathVariable String id) { return bugService.priority(id); }
+
+    // ---- triage panel (priority reasons, de-inflation, dev suggestions, contrastive duplicates) ----
+    @GetMapping("/{id}/triage")
+    public TriageDto triage(@PathVariable String id) { return bugService.triage(id); }
+
+    /** Contrastive analysis of this bug against another report. */
+    @GetMapping("/{id}/contrast/{otherId}")
+    public ContrastiveDto contrast(@PathVariable String id, @PathVariable String otherId) {
+        return bugService.contrast(id, otherId);
+    }
+
+    // ---- adaptive reproducibility interview ----
+    @GetMapping("/{id}/interview")
+    public InterviewDto interview(@PathVariable String id) { return bugService.interview(id); }
+
+    @PostMapping("/{id}/interview")
+    public InterviewResultDto submitInterview(@PathVariable String id,
+                                              @RequestBody InterviewAnswersRequest req) {
+        return bugService.submitInterview(id, req.answers());
+    }
 
     // ---- actions ----
     @PutMapping("/{id}/status")
@@ -59,6 +84,23 @@ public class BugController {
     @PostMapping("/{id}/comments")
     public BugDto comment(@PathVariable String id, @Valid @RequestBody CommentRequest req) {
         return bugService.addComment(id, req.text());
+    }
+
+    @PutMapping("/{id}/duplicate")
+    public BugDto markDuplicate(@PathVariable String id, @Valid @RequestBody MarkDuplicateRequest req) {
+        return bugService.markDuplicate(id, req.originalBugId());
+    }
+
+    /** Link two reports as related (not the same bug) — contrastive triage action. */
+    @PutMapping("/{id}/related")
+    public BugDto markRelated(@PathVariable String id, @Valid @RequestBody MarkRelatedRequest req) {
+        return bugService.markRelated(id, req.otherBugId());
+    }
+
+    /** Post a request-for-information comment to the reporter — contrastive triage action. */
+    @PostMapping("/{id}/request-info")
+    public BugDto requestInfo(@PathVariable String id, @RequestBody RequestInfoRequest req) {
+        return bugService.requestInfo(id, req.message());
     }
 
     // ---- file evidence: screenshot / attachment upload & download (essential req #5) ----

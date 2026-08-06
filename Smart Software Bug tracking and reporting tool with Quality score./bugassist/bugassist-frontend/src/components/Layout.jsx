@@ -28,6 +28,7 @@ const TITLES = {
   '/report': ['Report a Bug', 'Submit a structured, high-quality bug report'],
   '/projects': ['Projects', 'Create and manage software projects'],
   '/team': ['Team', 'Developers, skills and workload'],
+  '/profile': ['My Profile', 'Edit your details and skills'],
 }
 
 export default function Layout() {
@@ -53,8 +54,11 @@ export default function Layout() {
           ))}
         </nav>
         <div className="who">
-          <Avatar user={user} />
-          <div className="meta"><b>{user.name}</b><span><RoleTag role={user.role} /></span></div>
+          <NavLink to="/profile" title="Edit your profile"
+            style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+            <Avatar user={user} />
+            <div className="meta"><b>{user.name}</b><span><RoleTag role={user.role} /></span></div>
+          </NavLink>
           <button className="exit" onClick={logout} title="Sign out"><Icon name="logout" size={16} /></button>
         </div>
       </aside>

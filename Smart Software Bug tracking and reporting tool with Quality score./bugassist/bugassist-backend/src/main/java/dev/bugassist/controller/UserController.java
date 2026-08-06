@@ -48,4 +48,30 @@ public class UserController {
         target.setRole(role);
         return UserDto.from(userRepo.save(target));
     }
+
+    // ---- self-service profile ----
+    public record ProfileRequest(String name, String bio, String experience) { }
+
+    @PutMapping("/me/profile")
+    @Transactional
+    public UserDto updateProfile(@RequestBody ProfileRequest req) {
+        User me = ServiceSupport.currentUser();
+        if (req.name() != null && !req.name().isBlank()) me.setName(req.name().trim());
+        me.setBio(req.bio() == null ? null : req.bio().trim());
+        me.setExperience(req.experience() == null ? null : req.experience().trim());
+        return UserDto.from(userRepo.save(me));
+    }
+
+    public record SkillsRequest(java.util.List<String> skills) { }
+
+    @PutMapping("/me/skills")
+    @Transactional
+    public UserDto updateSkills(@RequestBody SkillsRequest req) {
+        User me = ServiceSupport.currentUser();
+        if (me.getRole() != Role.DEVELOPER) {
+            throw ApiException.forbidden("Only developers maintain skill areas.");
+        }
+        me.setSkills(new java.util.HashSet<>(req.skills() == null ? java.util.List.of() : req.skills()));
+        return UserDto.from(userRepo.save(me));
+    }
 }

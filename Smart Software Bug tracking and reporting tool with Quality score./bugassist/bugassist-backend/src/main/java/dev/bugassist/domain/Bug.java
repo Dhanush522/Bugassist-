@@ -5,7 +5,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -83,7 +85,17 @@ public class Bug {
     @Column(nullable = false)
     private int quality = 0;
 
+    /** If this bug is a duplicate, the id of the original it was linked to. */
+    private String duplicateOf;
 
+    /**
+     * Ids of bugs linked as "related" (contrastive triage — related but not the
+     * same bug). Distinct from {@link #duplicateOf}.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "bug_related", joinColumns = @JoinColumn(name = "bug_id"))
+    @Column(name = "related_id")
+    private Set<String> relatedIds = new LinkedHashSet<>();
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
@@ -250,7 +262,21 @@ public class Bug {
         this.quality = quality;
     }
 
+    public String getDuplicateOf() {
+        return duplicateOf;
+    }
 
+    public void setDuplicateOf(String duplicateOf) {
+        this.duplicateOf = duplicateOf;
+    }
+
+    public Set<String> getRelatedIds() {
+        return relatedIds;
+    }
+
+    public void setRelatedIds(Set<String> relatedIds) {
+        this.relatedIds = relatedIds;
+    }
 
     public Instant getCreatedAt() {
         return createdAt;

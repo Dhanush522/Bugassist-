@@ -33,8 +33,10 @@ export default function ReportForm() {
   const [touched, setTouched] = useState({})
   const [missing, setMissing] = useState(null)
   const [quality, setQuality] = useState({ score: 0, grade: 'Poor', earned: 0, max: 100, rules: [] })
+  const [dups, setDups] = useState([])
   const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
+  const [interview, setInterview] = useState(null)  // { bug, category, questions }
 
   useEffect(() => {
     projectsApi.list().then((ps) => {
@@ -51,6 +53,12 @@ export default function ReportForm() {
   useEffect(() => {
     if (!debounced.projectId) return
     bugsApi.previewQuality(debounced).then(setQuality).catch(() => {})
+    // Live duplicate preview once there's enough text to compare (essential req #12).
+    if ((debounced.title || '').length > 5 || (debounced.description || '').length > 20) {
+      bugsApi.previewDuplicates(debounced).then(setDups).catch(() => {})
+    } else {
+      setDups([])
+    }
   }, [debounced])
 
   const localMissing = REQUIRED.filter((k) => !(f[k] || '').toString().trim())
@@ -70,12 +78,20 @@ export default function ReportForm() {
     try {
       const bug = await bugsApi.create(f)
       // Upload any selected screenshots/evidence to the new bug.
+      let created = bug
       for (const file of files) {
-        try { await bugsApi.uploadAttachment(bug.id, file) }
+        try { created = await bugsApi.uploadAttachment(bug.id, file) }
         catch (e) { push(`Could not upload ${file.name}: ${apiError(e)}`, 'bad') }
       }
-      push(`Bug submitted — quality ${bug.quality}/100, priority ${cap(bug.priority)}`, 'ok')
-      navigate('/bugs')
+      // Adaptive reproducibility interview: ask category-specific follow-ups.
+      let questions = []
+      try { questions = (await bugsApi.interview(bug.id)).questions || [] } catch { /* non-blocking */ }
+      if (questions.length) {
+        setInterview({ bug: created, category: questions[0].category, questions })
+      } else {
+        push(`Bug submitted — quality ${created.quality}/100, priority ${cap(created.priority)}`, 'ok')
+        navigate('/bugs')
+      }
     } catch (e) {
       // Backend returned 422 with the missing-info payload (essential req #6).
       if (e?.response?.status === 422 && e.response.data?.missingRequired) {
@@ -111,11 +127,37 @@ export default function ReportForm() {
             placeholder="Short summary, e.g. 'Checkout fails with 500 on card payment'" />
         </div>
 
+        {dups.length > 0 && (
+          <div className="dupwarn">
+            <h4><Icon name="alert" size={15} />Possible duplicate{dups.length > 1 ? 's' : ''} found</h4>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+              These existing reports look similar (TF-IDF text similarity). You can still submit — this is only a suggestion.
+            </div>
+            {dups.map((d) => (
+              <div className="dup" key={d.bug.id}>
+                <span style={{ flex: 1, fontWeight: 600 }}>{d.bug.title}</span>
+                <div className="sim-bar"><span style={{ width: d.similarity + '%' }} /></div>
+                <span style={{ fontSize: 11, color: 'var(--faint)', width: 34, textAlign: 'right' }}>{d.similarity}%</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="field">
           <label>Description <span className="req">*</span></label>
           <textarea className={'ta' + (err('description') ? ' err' : '')} value={f.description}
             onBlur={() => mark('description')} onChange={(e) => set('description', e.target.value)}
             placeholder="Describe the problem and its impact. What breaks, and who does it affect?" />
+          {looksGibberish(f.description) && (
+            <div className="warn-box" style={{ marginTop: 8 }}>
+              <h4><Icon name="alert" size={15} />This doesn’t look like readable text</h4>
+              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                Please describe the problem in plain words — a developer needs to understand and reproduce it.
+                You can still submit, but reports that look like random or placeholder text are flagged, and
+                repeatedly sending them will get your account blocked and reported to an admin.
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="field">
@@ -285,7 +327,62 @@ export default function ReportForm() {
           )}
         </Modal>
       )}
+
+      {interview && (
+        <InterviewModal
+          data={interview}
+          onDone={(res) => {
+            setInterview(null)
+            if (res) push(<span className="gain"><Icon name="check" size={14} />Report saved — quality {res.qualityBefore} → {res.qualityAfter}</span>, 'ok')
+            else push('Report submitted.', 'ok')
+            navigate('/bugs')
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/** Post-submission adaptive interview: category-aware follow-up questions. */
+function InterviewModal({ data, onDone }) {
+  const { push } = useToast()
+  const [answers, setAnswers] = useState({})
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const payload = data.questions
+        .map((q) => ({ topic: q.topic, question: q.question, answer: (answers[q.topic] || '').trim() }))
+        .filter((a) => a.answer)
+      const res = await bugsApi.submitInterview(data.bug.id, payload)
+      onDone(res)
+    } catch (e) {
+      push(apiError(e), 'bad'); setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="A few quick follow-up questions" icon="chat" onClose={() => onDone(null)}
+      foot={<>
+        <button className="btn ghost" onClick={() => onDone(null)}>Skip</button>
+        <button className="btn pri" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Add answers'}</button>
+      </>}>
+      <div className="iv-intro">
+        Your report looks like a <b>{data.category}</b> issue. These are the details a developer would
+        most likely need to reproduce it — answering even a couple raises your report’s quality.
+        You can skip any you’re unsure about.
+      </div>
+      {data.questions.map((q) => (
+        <div className="iv-q" key={q.topic}>
+          <label>{q.question}</label>
+          <textarea className="ta" style={{ minHeight: 56 }}
+            value={answers[q.topic] || ''}
+            onChange={(e) => setAnswers((s) => ({ ...s, [q.topic]: e.target.value }))}
+            placeholder="Your answer (optional)…" />
+        </div>
+      ))}
+    </Modal>
   )
 }
 
@@ -301,3 +398,17 @@ function recommendedMissing(f) {
 }
 function gradeColor(s) { return s >= 85 ? 'var(--ok)' : s >= 65 ? 'var(--teal)' : s >= 45 ? 'var(--warn)' : 'var(--bad)' }
 function cap(s) { return (s || '').charAt(0) + (s || '').slice(1).toLowerCase() }
+
+// Client-side mirror of the backend gibberish check for a live warning.
+function readableWord(w) {
+  const v = (w.match(/[aeiou]/g) || []).length
+  if (v === 0) return false
+  const maxRun = Math.max(...w.split(/[aeiou]/).map((s) => s.length))
+  const vr = v / w.length
+  return maxRun <= 4 && vr >= 0.15 && vr <= 0.85
+}
+function looksGibberish(text) {
+  const words = (text || '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3)
+  if (words.length < 3) return false
+  return words.filter(readableWord).length / words.length < 0.4
+}

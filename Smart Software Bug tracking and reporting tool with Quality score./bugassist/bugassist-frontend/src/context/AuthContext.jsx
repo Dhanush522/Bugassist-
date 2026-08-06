@@ -41,6 +41,11 @@ export function AuthProvider({ children }) {
   const forgotPassword = (email) => authApi.forgotPassword(email)
   const resetPassword = async (email, code, newPassword) => handle(await authApi.resetPassword(email, code, newPassword))
 
+  const updateUser = (u) => {
+    localStorage.setItem('bugassist_user', JSON.stringify(u))
+    setUser(u)
+  }
+
   const logout = () => {
     localStorage.removeItem('bugassist_token')
     localStorage.removeItem('bugassist_user')
@@ -48,7 +53,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, verifyRegistration, verifyLogin, resend, forgotPassword, resetPassword, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyRegistration, verifyLogin, resend, forgotPassword, resetPassword, updateUser, logout }}>
       {children}
     </AuthContext.Provider>
   )

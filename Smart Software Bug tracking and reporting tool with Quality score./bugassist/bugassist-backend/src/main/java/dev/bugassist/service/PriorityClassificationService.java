@@ -2,6 +2,7 @@ package dev.bugassist.service;
 
 import dev.bugassist.domain.Bug;
 import dev.bugassist.domain.Priority;
+import dev.bugassist.domain.Severity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -60,6 +61,69 @@ public class PriorityClassificationService {
                        : pts >= 24 ? Priority.MEDIUM
                        : Priority.LOW;
         return new Result(level, pts, reasons);
+    }
+
+    /* ----------------------------------------------------------------------
+     * Priority de-inflation (advanced feature).
+     *
+     * Reporters self-assess *severity* (their experienced impact), which drives
+     * priority inflation. This method computes a *grounded* priority from signals
+     * the reporter does NOT control (frequency, area sensitivity, impact keywords)
+     * and compares it to what the reporter's severity alone would imply, flagging
+     * over-claims.
+     * -------------------------------------------------------------------- */
+
+    public record Deinflation(String reporterSeverity, Priority reporterImplied,
+                              Priority groundedPriority, boolean inflated, String note) { }
+
+    private static int rank(Priority p) {
+        return switch (p) { case CRITICAL -> 3; case HIGH -> 2; case MEDIUM -> 1; case LOW -> 0; };
+    }
+
+    /** Priority implied by the reporter's self-assessed severity alone. */
+    private Priority impliedFromSeverity(Severity s) {
+        if (s == null) return Priority.LOW;
+        return switch (s) {
+            case BLOCKER -> Priority.CRITICAL;
+            case MAJOR   -> Priority.HIGH;
+            case MINOR   -> Priority.MEDIUM;
+            case TRIVIAL -> Priority.LOW;
+        };
+    }
+
+    public Deinflation deinflation(Bug bug) {
+        // Grounded score deliberately EXCLUDES the reporter's severity.
+        int g = 0;
+        if (bug.getFrequency() != null) {
+            g += switch (bug.getFrequency()) {
+                case ALWAYS -> 22; case OFTEN -> 15; case SOMETIMES -> 8; case RARELY -> 3;
+            };
+        }
+        if (bug.getCategory() != null && CRITICAL_CATS.contains(bug.getCategory())) g += 18;
+        String text = ((bug.getTitle() == null ? "" : bug.getTitle()) + " " +
+                       (bug.getDescription() == null ? "" : bug.getDescription())).toLowerCase();
+        if (IMPACT.matcher(text).find()) g += 14;
+
+        Priority grounded = g >= 40 ? Priority.CRITICAL
+                          : g >= 26 ? Priority.HIGH
+                          : g >= 12 ? Priority.MEDIUM
+                          : Priority.LOW;
+
+        Priority implied = impliedFromSeverity(bug.getSeverity());
+        boolean inflated = rank(implied) - rank(grounded) >= 2;
+
+        String note;
+        if (bug.getSeverity() == null) {
+            note = "No severity stated by the reporter; grounded priority is " + label(grounded) + ".";
+        } else if (inflated) {
+            note = "Reporter marked severity \"" + label(bug.getSeverity()) + "\" (implies " + label(implied)
+                 + "), but grounded signals — frequency, area sensitivity and impact wording — support only "
+                 + label(grounded) + ". Worth re-checking before prioritising.";
+        } else {
+            note = "Reporter's severity is consistent with the grounded signals (" + label(grounded) + ").";
+        }
+        return new Deinflation(bug.getSeverity() == null ? null : label(bug.getSeverity()),
+                implied, grounded, inflated, note);
     }
 
     private static String label(Enum<?> e) {
