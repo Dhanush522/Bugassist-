@@ -36,6 +36,7 @@ public class BugService {
     private final ContrastiveTriageService contrastiveService;
     private final MailService mailService;
     private final StorageService storageService;
+    private final PriorityClassifierService priorityClassifier;
 
     @Value("${bugassist.auto-assign.enabled:true}")
     private boolean autoAssignEnabled;
@@ -43,6 +44,10 @@ public class BugService {
     /** Flag placeholder / keyboard-mashed reports and strike the account after repeated offences. */
     @Value("${bugassist.gibberish.block:true}")
     private boolean gibberishBlock;
+
+    /** Priority engine used at submission: "rules" (default, explainable) or "ml" (trained Naive-Bayes). */
+    @Value("${bugassist.priority.model:rules}")
+    private String priorityModel;
 
     public BugService(BugRepository bugRepo, UserRepository userRepo, ProjectService projectService,
                       QualityScoreService qualityService, MissingInfoService missingInfoService,
@@ -52,7 +57,8 @@ public class BugService {
                       InterviewService interviewService,
                       ContrastiveTriageService contrastiveService,
                       MailService mailService,
-                      StorageService storageService) {
+                      StorageService storageService,
+                      PriorityClassifierService priorityClassifier) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.projectService = projectService;
@@ -65,6 +71,21 @@ public class BugService {
         this.contrastiveService = contrastiveService;
         this.mailService = mailService;
         this.storageService = storageService;
+        this.priorityClassifier = priorityClassifier;
+    }
+
+    /**
+     * Priority for a new/updated bug: the trained ML classifier when
+     * bugassist.priority.model=ml (and it trained), otherwise the explainable rules.
+     * The rule engine still powers the /priority and /triage "why" views regardless.
+     */
+    private Priority classifyPriority(Bug bug) {
+        if ("ml".equalsIgnoreCase(priorityModel) && priorityClassifier.isTrained()) {
+            String text = (trim(bug.getTitle()) == null ? "" : trim(bug.getTitle())) + " "
+                    + (trim(bug.getDescription()) == null ? "" : trim(bug.getDescription()));
+            return priorityClassifier.predict(text).label();
+        }
+        return priorityService.classify(bug).level();
     }
 
     private void notify(User to, String subject, String body) {
@@ -129,7 +150,7 @@ public class BugService {
 
         // Essential req #7 & #12 — compute quality and priority via rule engines.
         bug.setQuality(qualityService.score(bug));
-        bug.setPriority(priorityService.classify(bug).level());
+        bug.setPriority(classifyPriority(bug));
         bug.setStatus(BugStatus.NEW);
         Instant t = Instant.now();
         bug.setCreatedAt(t);
@@ -311,7 +332,7 @@ public class BugService {
             String addendum = interviewService.formatAnswers(mapped);
             bug.setDescription((bug.getDescription() == null ? "" : bug.getDescription()) + addendum);
             bug.setQuality(qualityService.score(bug));
-            bug.setPriority(priorityService.classify(bug).level());
+            bug.setPriority(classifyPriority(bug));
             bug.setUpdatedAt(Instant.now());
             bug.getActivities().add(new Activity(bug, me, "interview",
                     "Added " + mapped.size() + " follow-up answer(s) via adaptive interview"));

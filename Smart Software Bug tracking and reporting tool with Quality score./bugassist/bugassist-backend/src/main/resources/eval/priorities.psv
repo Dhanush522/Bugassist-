@@ -1,0 +1,44 @@
+# Labelled priority-classification dataset (pipe-delimited: text|priority)
+# text = title + description; priority in {CRITICAL,HIGH,MEDIUM,LOW}.
+# Used to TRAIN + EVALUATE the Naive-Bayes priority classifier. Swap this file
+# for a public bug-priority corpus via -Deval.priorities=<path> (same format).
+Customers charged but no order created, payment gateway returns 500 on every card|CRITICAL
+Security breach: session token exposed in URL lets attackers hijack accounts|CRITICAL
+Database corruption causes permanent data loss for saved reports|CRITICAL
+Entire site is down, users cannot log in at all across all browsers|CRITICAL
+App crashes on startup for every user after the latest release|CRITICAL
+Money is deducted twice from the account on a single checkout|CRITICAL
+Authentication bypass allows anyone to access the admin dashboard|CRITICAL
+Production outage: API returns 500 for all requests, service unavailable|CRITICAL
+User records are being overwritten and deleted without confirmation|CRITICAL
+Payment service leaks card numbers into the application logs|CRITICAL
+Checkout intermittently fails with a server error for many customers|HIGH
+Login often rejects the correct password after a password reset|HIGH
+Search returns no results for valid queries on the storefront|HIGH
+Export to CSV fails and downloads an empty file for most users|HIGH
+Dashboard times out and hangs when loading a one year date range|HIGH
+Email notifications are not delivered on status changes|HIGH
+File upload fails silently for images above four megabytes|HIGH
+API endpoint returns 500 frequently under normal load|HIGH
+Orders page crashes when a product has been deleted|HIGH
+Two factor codes are not accepted even when entered correctly|HIGH
+Product image overlaps the price label on narrow mobile screens|MEDIUM
+Pagination shows the wrong page count on the results list|MEDIUM
+Date filter misses records on the boundary day of the range|MEDIUM
+Sorting by name is case sensitive and orders oddly|MEDIUM
+Occasional glitch where the modal reopens after closing|MEDIUM
+Validation message is unclear when the field is left blank|MEDIUM
+Dropdown sometimes needs two clicks to open on the settings page|MEDIUM
+Timestamps are shown in UTC instead of the local timezone|MEDIUM
+The table header does not stay fixed while scrolling|MEDIUM
+Minor slowdown when opening a very large comment thread|MEDIUM
+Typo in the confirmation message says recieved instead of received|LOW
+The primary button colour is slightly off brand|LOW
+App icon looks a little blurry on high resolution displays|LOW
+Spacing between the cards is uneven by a few pixels|LOW
+Tooltip wording could be clearer on the export button|LOW
+Placeholder text remains after the field is focused|LOW
+Hover state is missing on the footer links|LOW
+Heading alignment is a couple of pixels off centre|LOW
+The favicon does not update after rebranding|LOW
+Cosmetic: divider line is a shade too dark in light mode|LOW
