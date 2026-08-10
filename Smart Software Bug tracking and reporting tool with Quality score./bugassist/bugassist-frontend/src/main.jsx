@@ -12,6 +12,7 @@ import ReportForm from './pages/ReportForm'
 import Projects from './pages/Projects'
 import Team from './pages/Team'
 import Profile from './pages/Profile'
+import Analytics from './pages/Analytics'
 import './styles/app.css'
 
 // Guards routes that require authentication.
@@ -42,6 +43,7 @@ function App() {
         <Route path="report" element={<ReportForm />} />
         <Route path="projects" element={<RequireRole roles={['ADMIN']}><Projects /></RequireRole>} />
         <Route path="team" element={<RequireRole roles={['ADMIN']}><Team /></RequireRole>} />
+        <Route path="analytics" element={<RequireRole roles={['ADMIN', 'DEVELOPER']}><Analytics /></RequireRole>} />
         <Route path="profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
