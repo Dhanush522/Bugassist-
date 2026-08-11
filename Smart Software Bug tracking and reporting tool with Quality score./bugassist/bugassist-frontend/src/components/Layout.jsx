@@ -6,6 +6,7 @@ const NAV_BY_ROLE = {
   ADMIN: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
     { to: '/bugs', label: 'All Bugs', icon: 'bug' },
+    { to: '/board', label: 'Board', icon: 'dash' },
     { to: '/report', label: 'Report a Bug', icon: 'plus' },
     { to: '/projects', label: 'Projects', icon: 'folder' },
     { to: '/team', label: 'Team', icon: 'users' },
@@ -14,6 +15,7 @@ const NAV_BY_ROLE = {
   DEVELOPER: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
     { to: '/bugs', label: 'Assigned & All', icon: 'bug' },
+    { to: '/board', label: 'Board', icon: 'dash' },
     { to: '/report', label: 'Report a Bug', icon: 'plus' },
     { to: '/analytics', label: 'Analytics', icon: 'chart' },
   ],
@@ -27,6 +29,7 @@ const NAV_BY_ROLE = {
 const TITLES = {
   '/': ['Dashboard', 'Overview of activity and triage'],
   '/bugs': ['Bugs', 'Browse, search and manage reports'],
+  '/board': ['Board', 'Drag bugs across status columns'],
   '/report': ['Report a Bug', 'Submit a structured, high-quality bug report'],
   '/projects': ['Projects', 'Create and manage software projects'],
   '/team': ['Team', 'Developers, skills and workload'],

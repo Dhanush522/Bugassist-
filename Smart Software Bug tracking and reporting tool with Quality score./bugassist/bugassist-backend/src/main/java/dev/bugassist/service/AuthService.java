@@ -5,7 +5,9 @@ import dev.bugassist.domain.Role;
 import dev.bugassist.domain.User;
 import dev.bugassist.dto.AuthDtos.*;
 import dev.bugassist.dto.UserDto;
+import dev.bugassist.domain.InviteCode;
 import dev.bugassist.exception.ApiException;
+import dev.bugassist.repository.InviteCodeRepository;
 import dev.bugassist.repository.UserRepository;
 import dev.bugassist.security.JwtService;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -32,15 +34,17 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authManager;
     private final OtpService otpService;
+    private final InviteCodeRepository inviteRepo;
 
     public AuthService(UserRepository userRepo, PasswordEncoder passwordEncoder,
                        JwtService jwtService, AuthenticationManager authManager,
-                       OtpService otpService) {
+                       OtpService otpService, InviteCodeRepository inviteRepo) {
         this.userRepo = userRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authManager = authManager;
         this.otpService = otpService;
+        this.inviteRepo = inviteRepo;
     }
 
     // ---- registration (create account, then verify email by OTP) ----
@@ -66,6 +70,19 @@ public class AuthService {
         User user = userRepo.findByEmailIgnoreCase(req.email().trim())
                 .orElseThrow(() -> ApiException.notFound("User not found"));
         user.setEmailVerified(true);
+
+        // Optional company ID: a valid, unused code upgrades the new account to its
+        // role (always DEVELOPER in this build). This is an additional onboarding path.
+        String companyId = req.companyId() == null ? "" : req.companyId().trim();
+        if (!companyId.isBlank()) {
+            InviteCode invite = inviteRepo.findByCodeAndUsedFalse(companyId)
+                    .orElseThrow(() -> ApiException.badRequest("That company ID is invalid or already used."));
+            user.setRole(invite.getRole());
+            invite.setUsed(true);
+            invite.setUsedByEmail(user.getEmail());
+            inviteRepo.save(invite);
+        }
+
         userRepo.save(user);
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
     }

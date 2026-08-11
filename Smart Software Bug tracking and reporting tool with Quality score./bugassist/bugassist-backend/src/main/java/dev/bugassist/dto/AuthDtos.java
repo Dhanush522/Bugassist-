@@ -17,10 +17,15 @@ public class AuthDtos {
             @Email @NotBlank String email,
             @NotBlank String password) { }
 
-    /** Submitting a one-time code (registration email verify or login 2FA). */
+    /**
+     * Submitting a one-time code (registration email verify or login 2FA).
+     * {@code companyId} is optional and only used on email verification: a valid
+     * unused company ID upgrades the new account to DEVELOPER.
+     */
     public record VerifyRequest(
             @Email @NotBlank String email,
-            @NotBlank String code) { }
+            @NotBlank String code,
+            String companyId) { }
 
     /** Ask for a fresh code. purpose = "VERIFY_EMAIL" or "LOGIN_2FA". */
     public record ResendRequest(

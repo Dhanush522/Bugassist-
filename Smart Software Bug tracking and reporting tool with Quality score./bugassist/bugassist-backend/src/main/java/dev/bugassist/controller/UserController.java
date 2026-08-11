@@ -1,22 +1,32 @@
 package dev.bugassist.controller;
 
+import dev.bugassist.domain.InviteCode;
 import dev.bugassist.domain.Role;
 import dev.bugassist.domain.User;
 import dev.bugassist.dto.UserDto;
 import dev.bugassist.exception.ApiException;
+import dev.bugassist.repository.InviteCodeRepository;
 import dev.bugassist.repository.UserRepository;
 import dev.bugassist.service.ServiceSupport;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.SecureRandom;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
+    private static final SecureRandom RNG = new SecureRandom();
+
     private final UserRepository userRepo;
-    public UserController(UserRepository userRepo) { this.userRepo = userRepo; }
+    private final InviteCodeRepository inviteRepo;
+
+    public UserController(UserRepository userRepo, InviteCodeRepository inviteRepo) {
+        this.userRepo = userRepo;
+        this.inviteRepo = inviteRepo;
+    }
 
     @GetMapping("/developers")
     public List<UserDto> developers() {
@@ -73,5 +83,42 @@ public class UserController {
         }
         me.setSkills(new java.util.HashSet<>(req.skills() == null ? java.util.List.of() : req.skills()));
         return UserDto.from(userRepo.save(me));
+    }
+
+    // ---- admin: company IDs (invite codes) ----
+    // A company ID always grants DEVELOPER in this build (no TESTER role, no specialty).
+    public record InviteCodeDto(String id, String code, String role,
+                                boolean used, String usedByEmail) {
+        static InviteCodeDto from(InviteCode c) {
+            return new InviteCodeDto(c.getId(), c.getCode(), c.getRole().name(),
+                    c.isUsed(), c.getUsedByEmail());
+        }
+    }
+
+    @PostMapping("/invite-codes")
+    @Transactional
+    public InviteCodeDto createInvite() {
+        requireAdmin();
+        String code = "DEV-" + randomCode(6);
+        return InviteCodeDto.from(inviteRepo.save(new InviteCode(code, Role.DEVELOPER)));
+    }
+
+    @GetMapping("/invite-codes")
+    public List<InviteCodeDto> listInvites() {
+        requireAdmin();
+        return inviteRepo.findAllByOrderByCreatedAtDesc().stream().map(InviteCodeDto::from).toList();
+    }
+
+    private void requireAdmin() {
+        if (ServiceSupport.currentUser().getRole() != Role.ADMIN) {
+            throw ApiException.forbidden("Requires admin role.");
+        }
+    }
+
+    private static String randomCode(int n) {
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append(alphabet.charAt(RNG.nextInt(alphabet.length())));
+        return sb.toString();
     }
 }

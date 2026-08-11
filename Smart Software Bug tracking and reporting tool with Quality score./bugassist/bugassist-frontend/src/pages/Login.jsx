@@ -16,6 +16,7 @@ export default function Login() {
   const [newPassword, setNewPassword] = useState('')
   const [pending, setPending] = useState(null)  // { email, purpose, message, devCode }
   const [code, setCode] = useState('')
+  const [companyId, setCompanyId] = useState('')  // optional developer onboarding code (VERIFY_EMAIL only)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const cap = (s) => (s || '').charAt(0) + (s || '').slice(1).toLowerCase()
@@ -49,7 +50,7 @@ export default function Login() {
     setErr(''); setBusy(true)
     try {
       const step2 = pending.purpose === 'VERIFY_EMAIL'
-        ? await verifyRegistration(pending.email, code.trim())
+        ? await verifyRegistration(pending.email, code.trim(), companyId.trim())
         : await verifyLogin(pending.email, code.trim())
       if (step2.status === 'AUTHENTICATED') {
         if (step2.user) push(`Welcome ${step2.user.name} (${cap(step2.user.role)})`, 'ok')
@@ -183,6 +184,18 @@ export default function Login() {
                 onKeyDown={(e) => { if (e.key === 'Enter') submitCode() }}
                 placeholder="••••••" style={{ letterSpacing: 6, fontSize: 18, textAlign: 'center' }} />
             </div>
+
+            {pending.purpose === 'VERIFY_EMAIL' && (
+              <div className="field">
+                <label>Company ID <span style={{ color: 'var(--faint)', fontWeight: 400 }}>(optional)</span></label>
+                <input className="inp mono" value={companyId}
+                  onChange={(e) => setCompanyId(e.target.value.toUpperCase())}
+                  placeholder="DEV-XXXXXX" />
+                <div style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 4 }}>
+                  If your admin gave you a company ID, enter it to join as a developer.
+                </div>
+              </div>
+            )}
 
             {err && <div style={{ color: 'var(--rose)', fontSize: 12.5, marginBottom: 12 }}>{err}</div>}
 

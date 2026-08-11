@@ -8,6 +8,7 @@ import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import BugList from './pages/BugList'
+import Board from './pages/Board'
 import ReportForm from './pages/ReportForm'
 import Projects from './pages/Projects'
 import Team from './pages/Team'
@@ -40,6 +41,7 @@ function App() {
       <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="bugs" element={<BugList />} />
+        <Route path="board" element={<RequireRole roles={['ADMIN', 'DEVELOPER']}><Board /></RequireRole>} />
         <Route path="report" element={<ReportForm />} />
         <Route path="projects" element={<RequireRole roles={['ADMIN']}><Projects /></RequireRole>} />
         <Route path="team" element={<RequireRole roles={['ADMIN']}><Team /></RequireRole>} />

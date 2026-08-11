@@ -9,8 +9,8 @@ export const authApi = {
     client.post('/auth/register', { name, email, password, role }).then((r) => r.data),
 
   // Step 2s — verify a one-time code, return an AuthStep (AUTHENTICATED on success)
-  verifyRegistration: (email, code) =>
-    client.post('/auth/register/verify', { email, code }).then((r) => r.data),
+  verifyRegistration: (email, code, companyId) =>
+    client.post('/auth/register/verify', { email, code, companyId }).then((r) => r.data),
 
   verifyLogin: (email, code) =>
     client.post('/auth/login/verify', { email, code }).then((r) => r.data),

@@ -35,7 +35,7 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => handle(await authApi.login(email, password))
   const register = async (name, email, password, role) => handle(await authApi.register(name, email, password, role))
-  const verifyRegistration = async (email, code) => handle(await authApi.verifyRegistration(email, code))
+  const verifyRegistration = async (email, code, companyId) => handle(await authApi.verifyRegistration(email, code, companyId))
   const verifyLogin = async (email, code) => handle(await authApi.verifyLogin(email, code))
   const resend = (email, purpose) => authApi.resend(email, purpose)
   const forgotPassword = (email) => authApi.forgotPassword(email)

@@ -10,4 +10,8 @@ export const usersApi = {
   // Self-service profile.
   updateProfile: (payload) => client.put('/users/me/profile', payload).then((r) => r.data),
   updateSkills: (skills) => client.put('/users/me/skills', { skills }).then((r) => r.data),
+
+  // admin company IDs (developer onboarding codes)
+  createInvite: () => client.post('/users/invite-codes').then((r) => r.data),
+  listInvites: () => client.get('/users/invite-codes').then((r) => r.data),
 }
