@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Avatar, RoleTag, Icon } from './ui'
+import { ChatHelper } from './Modal'
 
 const NAV_BY_ROLE = {
   ADMIN: [
@@ -81,6 +82,8 @@ export default function Layout() {
           <Outlet />
         </div>
       </div>
+
+      <ChatHelper />
     </div>
   )
 }
