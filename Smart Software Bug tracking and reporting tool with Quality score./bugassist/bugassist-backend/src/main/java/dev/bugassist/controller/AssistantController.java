@@ -1,19 +1,26 @@
 package dev.bugassist.controller;
 
+import dev.bugassist.service.AiTextService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 /**
  * "Bug Report Helper" chatbot endpoint. It answers questions about writing a
- * clearer bug report from a grounded, rule-based knowledge base — it never edits
- * the user's report, and every answer is deterministic and explainable (no black
- * box). An optional LLM layer can be added later; the milestone ships the
- * grounded assistant so it works with zero external dependencies.
+ * clearer bug report. When the optional LLM layer is enabled (Groq, free, via the
+ * OpenAI-compatible Spring AI starter) it phrases a natural answer; otherwise it
+ * falls back to a grounded, rule-based knowledge base. Either way it only guides —
+ * it never edits the user's report or invents product details.
  */
 @RestController
 @RequestMapping("/api/assistant")
 public class AssistantController {
+
+    private final AiTextService aiTextService;
+
+    public AssistantController(AiTextService aiTextService) {
+        this.aiTextService = aiTextService;
+    }
 
     public record HelpRequest(String question) { }
     public record HelpResponse(String answer, boolean aiGenerated) { }
@@ -21,7 +28,9 @@ public class AssistantController {
     @PostMapping("/help")
     public HelpResponse help(@RequestBody HelpRequest req) {
         String question = req.question() == null ? "" : req.question();
-        return new HelpResponse(knowledgeBaseAnswer(question), false);
+        String fallback = knowledgeBaseAnswer(question);
+        // LLM answer when enabled (Groq); grounded knowledge base otherwise.
+        return new HelpResponse(aiTextService.assist(question, fallback), aiTextService.isEnabled());
     }
 
     /** Deterministic fallback: best-matching tip from a small curated knowledge base. */

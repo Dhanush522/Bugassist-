@@ -26,10 +26,13 @@ public class DuplicateDetectionService {
 
     private final BugRepository bugRepo;
     private final NlpSupport nlp;
+    private final EmbeddingService embeddingService;
 
-    public DuplicateDetectionService(BugRepository bugRepo, NlpSupport nlp) {
+    public DuplicateDetectionService(BugRepository bugRepo, NlpSupport nlp,
+                                     EmbeddingService embeddingService) {
         this.bugRepo = bugRepo;
         this.nlp = nlp;
+        this.embeddingService = embeddingService;
     }
 
     public record Match(Bug bug, double similarity) { }
@@ -60,6 +63,12 @@ public class DuplicateDetectionService {
         List<String> ob = nlp.tokenize(textOf(other));
         Map<String, Double> idf = nlp.buildIdf(List.of(ca, ob));
         double cos = nlp.cosine(nlp.tfidf(ca, idf), nlp.tfidf(ob, idf));
+        // Optionally blend in semantic-embedding cosine when embeddings are enabled.
+        if (embeddingService.isEnabled()) {
+            float[] ea = embeddingService.embed(textOf(candidate));
+            float[] eb = embeddingService.embed(textOf(other));
+            if (ea != null && eb != null) cos = 0.5 * cos + 0.5 * embeddingService.cosine(ea, eb);
+        }
         return Math.min(1.0, cos + boost(candidate, other));
     }
 
@@ -89,10 +98,17 @@ public class DuplicateDetectionService {
 
         Map<String, Double> idf = nlp.buildIdf(corpus);
         Map<String, Double> candVec = nlp.tfidf(candTokens, idf);
+        boolean useEmb = embeddingService.isEnabled();
+        float[] candEmb = useEmb ? embeddingService.embed(textOf(candidate)) : null;
 
         List<Match> matches = new ArrayList<>();
         for (int i = 0; i < pool.size(); i++) {
             double cos = nlp.cosine(candVec, nlp.tfidf(poolTokens.get(i), idf));
+            // Blend in semantic-embedding cosine (free/local, optional) when enabled.
+            if (useEmb && candEmb != null) {
+                float[] e = embeddingService.embed(textOf(pool.get(i)));
+                if (e != null) cos = 0.5 * cos + 0.5 * embeddingService.cosine(candEmb, e);
+            }
             double sim = Math.min(1.0, cos + boost(candidate, pool.get(i)));
             if (sim >= THRESHOLD) matches.add(new Match(pool.get(i), sim));
         }
