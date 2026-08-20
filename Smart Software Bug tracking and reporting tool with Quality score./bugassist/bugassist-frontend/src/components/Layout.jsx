@@ -30,11 +30,11 @@ const NAV_BY_ROLE = {
 const TITLES = {
   '/': ['Dashboard', 'Overview of activity and triage'],
   '/bugs': ['Bugs', 'Browse, search and manage reports'],
-  '/board': ['Board', 'Drag bugs across status columns'],
+  '/board': ['Board', 'Drag bugs across statuses'],
   '/report': ['Report a Bug', 'Submit a structured, high-quality bug report'],
   '/projects': ['Projects', 'Create and manage software projects'],
   '/team': ['Team', 'Developers, skills and workload'],
-  '/analytics': ['Analytics', 'Resolution time, fix rates and workload'],
+  '/analytics': ['Analytics', 'Detailed triage and quality statistics'],
   '/profile': ['My Profile', 'Edit your details and skills'],
 }
 

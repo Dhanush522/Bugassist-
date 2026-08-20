@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { statsApi } from '../api/stats'
 import { apiError } from '../api/client'
 import { useToast } from '../context/ToastContext'
-import { Icon, Spinner } from '../components/ui'
+import { Icon, Avatar, Spinner } from '../components/ui'
 
 function Stat({ k, v, foot, icon, color }) {
   return (

@@ -24,9 +24,8 @@ export function Modal({ title, icon, onClose, children, foot, wide }) {
   )
 }
 
-// Bug Report Helper chatbox. Guides users on writing a better report; never
-// edits their submission. Quick questions answer instantly from a local KB;
-// free text is answered by the backend grounded assistant (/api/assistant/help).
+// Bug Report Help chatbox (desirable requirement #1). Guides users on writing
+// a better report; never edits their submission.
 const CHAT_KB = {
   'How do I write good steps to reproduce?':
     'List each action on its own numbered line, starting from a clean state. Example:\n1. Login as a standard user\n2. Open the Orders page\n3. Click "Export"\n4. Observe the error. Anyone should be able to follow them without guessing.',
@@ -60,7 +59,7 @@ export function ChatHelper() {
     setTimeout(() => setLog((l) => [...l, { from: 'bot', text: CHAT_KB[q] }]), 220)
   }
 
-  // Free-text: answered by the backend grounded assistant.
+  // Free-text: answered by the backend assistant (Ollama when enabled, else rules).
   const send = async () => {
     const q = input.trim()
     if (!q || busy) return

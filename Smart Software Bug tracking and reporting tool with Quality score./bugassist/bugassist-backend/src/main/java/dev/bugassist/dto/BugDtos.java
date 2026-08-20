@@ -22,6 +22,10 @@ public class BugDtos {
             String severity,
             String frequency,
             String logs,
+            /** Reporter mode for the adaptive form: "GENERAL" or "TECHNICAL" (default). */
+            String reportMode,
+            /** When true, submission proceeds even if required fields are missing is NOT allowed;
+             *  this flag only bypasses the recommended-field prompts. */
             boolean acknowledgeRecommended) { }
 
     public record CommentRequest(@NotBlank String text) { }
@@ -33,6 +37,8 @@ public class BugDtos {
     public record MarkDuplicateRequest(@NotBlank String originalBugId) { }
 
     public record MarkRelatedRequest(@NotBlank String otherBugId) { }
+
+    public record ExternalLinkRequest(String url) { }
 
     public record RequestInfoRequest(String otherBugId, String message) { }
 
@@ -67,6 +73,7 @@ public class BugDtos {
             String title, String description, String steps, String expected, String actual,
             String browser, String device, String category, String severity, String frequency,
             String logs, String status, String priority, int quality, String duplicateOf,
+            String externalUrl,
             Instant createdAt, Instant updatedAt,
             List<CommentDto> comments, List<ActivityDto> activities, List<AttachmentDto> attachments) {
 
@@ -82,24 +89,19 @@ public class BugDtos {
                     b.getSeverity() == null ? null : b.getSeverity().name(),
                     b.getFrequency() == null ? null : b.getFrequency().name(),
                     b.getLogs(), b.getStatus().name(), b.getPriority().name(),
-                    b.getQuality(), b.getDuplicateOf(), b.getCreatedAt(), b.getUpdatedAt(),
+                    b.getQuality(), b.getDuplicateOf(), b.getExternalUrl(), b.getCreatedAt(), b.getUpdatedAt(),
                     b.getComments().stream().map(CommentDto::from).toList(),
                     b.getActivities().stream().map(ActivityDto::from).toList(),
                     b.getAttachments().stream().map(AttachmentDto::from).toList());
         }
     }
 
-    /** Quality breakdown line (essential req #7). */
+    /** Quality breakdown line. */
     public record QualityRuleDto(String key, String label, int points, boolean passed) { }
 
     public record QualityDto(int score, String grade, int earned, int max, List<QualityRuleDto> rules) { }
 
     public record FieldDto(String key, String label) { }
-
-    /** Explainable priority result (essential req #12). */
-    public record PriorityDto(String level, int points, List<String> reasons) { }
-
-    // ---- duplicate detection + contrastive triage ----
 
     public record DuplicateMatchDto(BugSummaryDto bug, int similarity) { }
 
@@ -110,6 +112,8 @@ public class BugDtos {
             return new BugSummaryDto(b.getId(), ref, b.getTitle(), b.getStatus().name());
         }
     }
+
+    public record PriorityDto(String level, int points, List<String> reasons) { }
 
     public record DeveloperSuggestionDto(UserDto developer, int score, long openLoad,
                                          List<String> reasons, boolean skillMatch, int confidence) { }
@@ -145,7 +149,10 @@ public class BugDtos {
 
     public record InterviewResultDto(int qualityBefore, int qualityAfter, BugDto bug) { }
 
-    /** Response after attempting to create a bug when required fields are missing (req #6). */
+    /** Grounded summary of a report + discussion. aiGenerated=false means the rule-based fallback. */
+    public record SummaryDto(String summary, boolean aiGenerated) { }
+
+    /** Response after attempting to create a bug when required fields are missing. */
     public record MissingInfoResponse(List<FieldDto> missingRequired,
                                       List<FieldDto> missingRecommended) { }
 }

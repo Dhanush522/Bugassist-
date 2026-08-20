@@ -1,10 +1,9 @@
 package dev.bugassist.controller;
 
-import dev.bugassist.domain.InviteCode;
-import dev.bugassist.domain.Role;
-import dev.bugassist.domain.User;
+import dev.bugassist.domain.*;
 import dev.bugassist.dto.UserDto;
 import dev.bugassist.exception.ApiException;
+import dev.bugassist.repository.BugRepository;
 import dev.bugassist.repository.InviteCodeRepository;
 import dev.bugassist.repository.UserRepository;
 import dev.bugassist.service.ServiceSupport;
@@ -12,19 +11,23 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
-import java.util.List;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
     private static final SecureRandom RNG = new SecureRandom();
+    private static final List<BugStatus> CLOSED =
+            List.of(BugStatus.RESOLVED, BugStatus.CLOSED, BugStatus.DUPLICATE);
 
     private final UserRepository userRepo;
+    private final BugRepository bugRepo;
     private final InviteCodeRepository inviteRepo;
 
-    public UserController(UserRepository userRepo, InviteCodeRepository inviteRepo) {
+    public UserController(UserRepository userRepo, BugRepository bugRepo, InviteCodeRepository inviteRepo) {
         this.userRepo = userRepo;
+        this.bugRepo = bugRepo;
         this.inviteRepo = inviteRepo;
     }
 
@@ -38,28 +41,7 @@ public class UserController {
         return userRepo.findAll().stream().map(UserDto::from).toList();
     }
 
-    // ---- admin assigns roles (roles are NOT chosen at signup) ----
-    public record RoleRequest(String role) { }
-
-    @PutMapping("/{id}/role")
-    @Transactional
-    public UserDto setRole(@PathVariable String id, @RequestBody RoleRequest req) {
-        if (ServiceSupport.currentUser().getRole() != Role.ADMIN) {
-            throw ApiException.forbidden("Only an admin can assign roles.");
-        }
-        Role role;
-        try {
-            role = Role.valueOf(req.role().toUpperCase());
-        } catch (Exception e) {
-            throw ApiException.badRequest("Role must be one of REPORTER, DEVELOPER, ADMIN.");
-        }
-        User target = userRepo.findById(id)
-                .orElseThrow(() -> ApiException.notFound("User not found."));
-        target.setRole(role);
-        return UserDto.from(userRepo.save(target));
-    }
-
-    // ---- self-service profile ----
+    // ---------- profile (self-service) ----------
     public record ProfileRequest(String name, String bio, String experience) { }
 
     @PutMapping("/me/profile")
@@ -72,35 +54,64 @@ public class UserController {
         return UserDto.from(userRepo.save(me));
     }
 
-    public record SkillsRequest(java.util.List<String> skills) { }
+    public record SkillsRequest(List<String> skills) { }
 
     @PutMapping("/me/skills")
     @Transactional
     public UserDto updateSkills(@RequestBody SkillsRequest req) {
         User me = ServiceSupport.currentUser();
-        if (me.getRole() != Role.DEVELOPER) {
-            throw ApiException.forbidden("Only developers maintain skill areas.");
+        if (me.getRole() != Role.DEVELOPER && me.getRole() != Role.TESTER) {
+            throw ApiException.forbidden("Only developers and testers have skills.");
         }
-        me.setSkills(new java.util.HashSet<>(req.skills() == null ? java.util.List.of() : req.skills()));
+        me.setSkills(new HashSet<>(req.skills() == null ? List.of() : req.skills()));
         return UserDto.from(userRepo.save(me));
     }
 
-    // ---- admin: company IDs (invite codes) ----
-    // A company ID always grants DEVELOPER in this build (no TESTER role, no specialty).
-    public record InviteCodeDto(String id, String code, String role,
+    // ---------- team view (grouped by current project) ----------
+    public record TeamMemberDto(String id, String name, String email, String role, String specialty,
+                                String color, List<String> projects, long openCount, boolean free) { }
+
+    @GetMapping("/team")
+    public List<TeamMemberDto> team() {
+        List<User> members = new ArrayList<>();
+        members.addAll(userRepo.findByRole(Role.DEVELOPER));
+        members.addAll(userRepo.findByRole(Role.TESTER));
+        List<TeamMemberDto> out = new ArrayList<>();
+        for (User u : members) {
+            List<Bug> open = bugRepo.findByAssigneeOrderByCreatedAtDesc(u).stream()
+                    .filter(b -> !CLOSED.contains(b.getStatus())).toList();
+            List<String> projects = open.stream()
+                    .map(b -> b.getProject().getProjectKey()).distinct().sorted().toList();
+            out.add(new TeamMemberDto(u.getId(), u.getName(), u.getEmail(), u.getRole().name(),
+                    u.getSpecialty(), u.getColor(), projects, open.size(), open.isEmpty()));
+        }
+        return out;
+    }
+
+    // ---------- admin: company IDs (invite codes) ----------
+    public record InviteRequest(String role, String specialty) { }
+    public record InviteCodeDto(String id, String code, String role, String specialty,
                                 boolean used, String usedByEmail) {
         static InviteCodeDto from(InviteCode c) {
             return new InviteCodeDto(c.getId(), c.getCode(), c.getRole().name(),
-                    c.isUsed(), c.getUsedByEmail());
+                    c.getSpecialty(), c.isUsed(), c.getUsedByEmail());
         }
     }
 
     @PostMapping("/invite-codes")
     @Transactional
-    public InviteCodeDto createInvite() {
+    public InviteCodeDto createInvite(@RequestBody InviteRequest req) {
         requireAdmin();
-        String code = "DEV-" + randomCode(6);
-        return InviteCodeDto.from(inviteRepo.save(new InviteCode(code, Role.DEVELOPER)));
+        Role role;
+        try { role = Role.valueOf(req.role().toUpperCase()); }
+        catch (Exception e) { throw ApiException.badRequest("Role must be DEVELOPER or TESTER."); }
+        if (role != Role.DEVELOPER && role != Role.TESTER) {
+            throw ApiException.badRequest("Company IDs are only for developers and testers.");
+        }
+        String specialty = req.specialty() == null ? "" : req.specialty().trim();
+        String prefix = role == Role.DEVELOPER ? "DEV" : "TST";
+        String code = prefix + "-" + randomCode(6);
+        return InviteCodeDto.from(inviteRepo.save(new InviteCode(code, role, specialty)));
     }
 
     @GetMapping("/invite-codes")

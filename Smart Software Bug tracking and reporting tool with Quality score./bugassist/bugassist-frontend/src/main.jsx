@@ -12,8 +12,8 @@ import Board from './pages/Board'
 import ReportForm from './pages/ReportForm'
 import Projects from './pages/Projects'
 import Team from './pages/Team'
-import Profile from './pages/Profile'
 import Analytics from './pages/Analytics'
+import Profile from './pages/Profile'
 import './styles/app.css'
 
 // Guards routes that require authentication.

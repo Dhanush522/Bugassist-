@@ -8,10 +8,12 @@ import { useToast } from '../context/ToastContext'
 import BugDetail from '../components/BugDetail'
 import { Icon, PriorityPill, StatusPill, Empty, Spinner, fmtDate } from '../components/ui'
 
-function Stat({ k, v, foot, icon, color }) {
+function Stat({ k, v, foot, icon, color, onClick }) {
   return (
-    <div className="stat">
-      <div className="spark" style={{ color: color || 'var(--amber)' }}><Icon name={icon || 'bug'} size={18} /></div>
+    <div className="stat" onClick={onClick}
+      style={onClick ? { cursor: 'pointer' } : undefined}
+      title={onClick ? 'View these bugs' : undefined}>
+      <div className="spark" style={{ color: color || 'var(--accent)' }}><Icon name={icon || 'bug'} size={18} /></div>
       <div className="k">{k}</div>
       <div className="v" style={{ color: color || 'var(--ink)' }}>{v}</div>
       {foot && <div className="foot">{foot}</div>}
@@ -35,7 +37,12 @@ export default function Dashboard() {
 
   if (!stats) return <Spinner />
 
-  const recent = [...bugs].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 6)
+  // Developers see recent activity only for bugs they're involved in (assigned or reported),
+  // not every bug across all projects. Admins see everything; reporters already get only their own.
+  const relevant = user.role === 'DEVELOPER'
+    ? bugs.filter((b) => b.assignee?.id === user.id || b.reporter?.id === user.id)
+    : bugs
+  const recent = [...relevant].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 6)
   const myAssigned = user.role === 'DEVELOPER'
     ? bugs.filter((b) => b.assignee?.id === user.id && !['RESOLVED', 'CLOSED', 'DUPLICATE'].includes(b.status))
     : []
@@ -45,11 +52,11 @@ export default function Dashboard() {
   return (
     <div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', marginBottom: 20 }}>
-        <Stat k="Total bugs" v={stats.total} icon="bug" foot={user.role === 'REPORTER' ? 'reports you submitted' : 'across all projects'} />
-        <Stat k="Open" v={stats.open} icon="folder" color="var(--warn)" foot="not yet resolved" />
-        <Stat k="Resolved" v={stats.resolved} icon="check" color="var(--ok)" foot="fixed or closed" />
-        <Stat k="Duplicates" v={stats.duplicate} icon="link" color="var(--muted)" foot="linked to originals" />
-        <Stat k="Avg quality" v={stats.avgQuality} icon="spark" color="var(--teal)" foot="report completeness" />
+        <Stat k="Total bugs" v={stats.total} icon="bug" foot={user.role === 'REPORTER' ? 'reports you submitted' : 'across all projects'} onClick={() => navigate('/bugs')} />
+        <Stat k="Open" v={stats.open} icon="folder" color="var(--warn)" foot="not yet resolved" onClick={() => navigate('/bugs?group=open')} />
+        <Stat k="Resolved" v={stats.resolved} icon="check" color="var(--ok)" foot="fixed or closed" onClick={() => navigate('/bugs?group=resolved')} />
+        <Stat k="Duplicates" v={stats.duplicate} icon="link" color="var(--muted)" foot="linked to originals" onClick={() => navigate('/bugs?status=DUPLICATE')} />
+        <Stat k="Avg quality" v={stats.avgQuality} icon="spark" color="var(--teal)" foot="report completeness" onClick={() => navigate('/bugs')} />
       </div>
 
       {user.role === 'DEVELOPER' && (

@@ -1,0 +1,25 @@
+# Labelled duplicate-detection evaluation set (pipe-delimited: id|group|title|description)
+# Reports sharing a group id are true duplicates of each other (worded differently on purpose).
+# Groups starting with S are singletons (no duplicate). Swap this file for a public
+# corpus (e.g. an Eclipse/Mozilla/Bugzilla duplicate dataset) via -Deval.dataset=<path>.
+P1|PAY|Checkout fails with 500 on card payment|When paying with a Visa card the checkout returns a 500 server error and no order is created although the card is charged.
+P2|PAY|Card payment returns error 500 at checkout|Paying by credit card gives a server error at the final step and the order does not go through for most card payments.
+P3|PAY|Payment step throws internal server error|Completing a purchase with a bank card shows Internal Server Error and the basket is not converted into an order.
+L1|LOGIN|Cannot login after password reset|After resetting my password via the email link the new password is rejected with invalid credentials on the sign in screen.
+L2|LOGIN|New password not accepted following reset|I changed my password through the reset email but logging in with it always says the credentials are wrong.
+UI1|IMG|Product image overlaps price on mobile|On narrow phone screens the product thumbnail covers the price label making it unreadable.
+UI2|IMG|Thumbnail hides the price on small screens|The item picture is drawn on top of the price on mobile so you cannot see the amount below about 380 pixels wide.
+PERF1|SLOW|Dashboard loads slowly with large date ranges|Selecting a one year range on the analytics dashboard takes fifteen or more seconds and the spinner hangs.
+PERF2|SLOW|Analytics very slow for long periods|When I pick the last twelve months the reporting page freezes for about twenty seconds before showing data.
+SEC1|TOKEN|Session token leaked in URL after share|Sharing a product link sometimes puts the session token in the URL which lets others hijack the session.
+SEC2|TOKEN|Share link exposes session id in address|The copied share URL contains a sid query parameter with the login token, a security leak.
+DB1|DUP|Duplicate rows created when saving twice|Rapidly clicking Save on a report creates two identical database rows instead of one.
+DB2|DUP|Double save inserts two identical records|If you double click the save button the same record is written to the database twice.
+S1|S1|Search returns no results for valid query|Searching an existing product name returns an empty list on the storefront every time.
+S2|S2|CSV export produces an empty file|Exporting the bug list to CSV downloads a file that has only the header row and no data.
+S3|S3|Dark mode toggle does not persist|Switching to dark mode reverts to light after a page refresh; the preference is not saved.
+S4|S4|Notification email never arrives|Users report that the status change email notification is not delivered to their inbox.
+S5|S5|Profile page shows 404 for new users|Opening the profile page immediately after registration returns a not found error.
+S6|S6|Memory usage grows over time on server|The backend process memory keeps rising during the day until it is restarted, suggesting a leak.
+S7|S7|Timestamps shown in wrong timezone|Comment times are displayed in UTC instead of the viewer local timezone.
+S8|S8|File upload fails for large images|Uploading an image above four megabytes fails silently without an error message.

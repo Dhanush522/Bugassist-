@@ -29,10 +29,24 @@ public class BugController {
     @GetMapping
     public List<BugDto> list() { return bugService.list(); }
 
+    /** Export the caller's visible bugs as CSV (optional req). */
+    @GetMapping(value = "/export.csv", produces = "text/csv")
+    public ResponseEntity<String> exportCsv() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bugs.csv\"")
+                .body(bugService.exportCsv());
+    }
+
+    /** Admin: backfill pgvector embeddings for all bugs (no-op unless pgvector + embeddings enabled). */
+    @PostMapping("/pgvector/reindex")
+    public java.util.Map<String, Integer> reindexEmbeddings() {
+        return java.util.Map.of("indexed", bugService.reindexEmbeddings());
+    }
+
     @GetMapping("/{id}")
     public BugDto get(@PathVariable String id) { return bugService.get(id); }
 
-    // ---- live helper for the report form ----
+    // ---- live helpers for the report form ----
     @PostMapping("/preview/quality")
     public QualityDto previewQuality(@RequestBody CreateBugRequest req) {
         return bugService.previewQuality(req);
@@ -43,16 +57,16 @@ public class BugController {
         return bugService.checkDuplicates(req);
     }
 
-    @GetMapping("/{id}/quality")
-    public QualityDto quality(@PathVariable String id) { return bugService.quality(id); }
-
-    /** Explainable priority (reasons the level was chosen). */
-    @GetMapping("/{id}/priority")
-    public PriorityDto priority(@PathVariable String id) { return bugService.priority(id); }
-
     // ---- triage panel (priority reasons, de-inflation, dev suggestions, contrastive duplicates) ----
     @GetMapping("/{id}/triage")
     public TriageDto triage(@PathVariable String id) { return bugService.triage(id); }
+
+    @GetMapping("/{id}/quality")
+    public QualityDto quality(@PathVariable String id) { return bugService.quality(id); }
+
+    /** Grounded summary of the report + discussion (LLM if enabled, else rule-based). */
+    @GetMapping("/{id}/summary")
+    public SummaryDto summary(@PathVariable String id) { return bugService.summarise(id); }
 
     /** Contrastive analysis of this bug against another report. */
     @GetMapping("/{id}/contrast/{otherId}")
@@ -103,7 +117,13 @@ public class BugController {
         return bugService.requestInfo(id, req.message());
     }
 
-    // ---- file evidence: screenshot / attachment upload & download (essential req #5) ----
+    /** Attach / clear an external tracker (GitHub / GitLab) issue link. */
+    @PutMapping("/{id}/external-link")
+    public BugDto setExternalLink(@PathVariable String id, @RequestBody ExternalLinkRequest req) {
+        return bugService.setExternalLink(id, req.url());
+    }
+
+    // ---- file evidence upload / download (essential req #5) ----
     @PostMapping("/{id}/attachments")
     public BugDto uploadAttachment(@PathVariable String id, @RequestParam("file") MultipartFile file) {
         return bugService.addAttachment(id, file);

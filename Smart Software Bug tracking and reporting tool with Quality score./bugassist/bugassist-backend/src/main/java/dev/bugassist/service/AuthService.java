@@ -1,11 +1,11 @@
 package dev.bugassist.service;
 
+import dev.bugassist.domain.InviteCode;
 import dev.bugassist.domain.OtpPurpose;
 import dev.bugassist.domain.Role;
 import dev.bugassist.domain.User;
 import dev.bugassist.dto.AuthDtos.*;
 import dev.bugassist.dto.UserDto;
-import dev.bugassist.domain.InviteCode;
 import dev.bugassist.exception.ApiException;
 import dev.bugassist.repository.InviteCodeRepository;
 import dev.bugassist.repository.UserRepository;
@@ -17,11 +17,10 @@ import org.springframework.stereotype.Service;
 
 /**
  * Authentication with real-world flows:
- *  - registration issues an email-verification OTP before the account is usable;
- *  - login verifies the password, then requires a second-factor email OTP (2FA);
- *  - a forgotten password is reset with an emailed OTP.
- * Every code is emailed when SMTP is configured, and otherwise returned as a dev
- * code so the flow always works. 2FA can be turned off with bugassist.auth.otp-enabled=false.
+ *  - registration issues an email-verification OTP before the account is active;
+ *  - login verifies the password, then requires a second-factor email OTP (2FA).
+ * Both fall back to a dev console code when SMTP isn't configured, so the flow
+ * always works. 2FA can be turned off with bugassist.auth.otp-enabled=false.
  */
 @Service
 public class AuthService {
@@ -47,15 +46,14 @@ public class AuthService {
         this.inviteRepo = inviteRepo;
     }
 
-    // ---- registration (create account, then verify email by OTP) ----
+    // ---- registration ----
     public AuthStep register(RegisterRequest req) {
         if (userRepo.existsByEmailIgnoreCase(req.email())) {
             throw ApiException.conflict("An account with that email already exists.");
         }
-        // Roles are NEVER chosen at signup — every new account is a REPORTER regardless of
-        // what the request contains. Developer/admin roles are assigned later by an admin.
+        Role role = req.role() == null ? Role.REPORTER : req.role();
         User user = new User(req.name().trim(), req.email().trim().toLowerCase(),
-                passwordEncoder.encode(req.password()), Role.REPORTER);
+                passwordEncoder.encode(req.password()), role);
         user.setColor(PALETTE[(int) (userRepo.count() % PALETTE.length)]);
         user.setEmailVerified(false);
         userRepo.save(user);
@@ -71,18 +69,17 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.notFound("User not found"));
         user.setEmailVerified(true);
 
-        // Optional company ID: a valid, unused code upgrades the new account to its
-        // role (always DEVELOPER in this build). This is an additional onboarding path.
+        // Optional admin-issued company ID upgrades the user to developer/tester.
         String companyId = req.companyId() == null ? "" : req.companyId().trim();
-        if (!companyId.isBlank()) {
-            InviteCode invite = inviteRepo.findByCodeAndUsedFalse(companyId)
+        if (!companyId.isEmpty()) {
+            InviteCode code = inviteRepo.findByCodeAndUsedFalse(companyId)
                     .orElseThrow(() -> ApiException.badRequest("That company ID is invalid or already used."));
-            user.setRole(invite.getRole());
-            invite.setUsed(true);
-            invite.setUsedByEmail(user.getEmail());
-            inviteRepo.save(invite);
+            user.setRole(code.getRole());
+            user.setSpecialty(code.getSpecialty());
+            code.setUsed(true);
+            code.setUsedByEmail(user.getEmail());
+            inviteRepo.save(code);
         }
-
         userRepo.save(user);
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
     }
@@ -116,28 +113,12 @@ public class AuthService {
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
     }
 
-    // ---- resend a code ----
-    public AuthStep resend(ResendRequest req) {
-        OtpPurpose purpose;
-        try {
-            purpose = OtpPurpose.valueOf(req.purpose());
-        } catch (Exception e) {
-            throw ApiException.badRequest("Unknown code purpose.");
-        }
-        if (!userRepo.existsByEmailIgnoreCase(req.email())) {
-            throw ApiException.notFound("No account with that email.");
-        }
-        var ch = otpService.issue(req.email().trim().toLowerCase(), purpose);
-        return AuthStep.otpSent(req.email(), purpose.name(),
-                "A new code has been sent to " + req.email() + ".", ch.devCode());
-    }
-
     // ---- forgot / reset password ----
     public AuthStep forgotPassword(ForgotPasswordRequest req) {
         String email = req.email().trim().toLowerCase();
         String message = "If an account exists for " + req.email()
                 + ", we've sent a 6-digit password-reset code to it.";
-        // Only issue a code when the account exists, but never disclose which —
+        // Only issue a code when the account really exists, but never disclose which —
         // the response is identical either way to avoid email enumeration.
         if (!userRepo.existsByEmailIgnoreCase(email)) {
             return AuthStep.otpSent(req.email(), OtpPurpose.RESET_PASSWORD.name(), message, null);
@@ -153,6 +134,23 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(req.newPassword()));
         user.setEmailVerified(true); // proving email ownership also verifies it
         userRepo.save(user);
+        // Sign the user straight in after a successful reset.
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
+    }
+
+    // ---- resend a code ----
+    public AuthStep resend(ResendRequest req) {
+        OtpPurpose purpose;
+        try {
+            purpose = OtpPurpose.valueOf(req.purpose());
+        } catch (Exception e) {
+            throw ApiException.badRequest("Unknown code purpose.");
+        }
+        if (!userRepo.existsByEmailIgnoreCase(req.email())) {
+            throw ApiException.notFound("No account with that email.");
+        }
+        var ch = otpService.issue(req.email().trim().toLowerCase(), purpose);
+        return AuthStep.otpSent(req.email(), purpose.name(),
+                "A new code has been sent to " + req.email() + ".", ch.devCode());
     }
 }

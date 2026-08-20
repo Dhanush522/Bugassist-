@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { projectsApi } from '../api/projects'
 import { apiError } from '../api/client'
 import { useToast } from '../context/ToastContext'
@@ -7,6 +8,7 @@ import { Icon, Spinner } from '../components/ui'
 
 export default function Projects() {
   const { push } = useToast()
+  const navigate = useNavigate()
   const [projects, setProjects] = useState(null)
   const [show, setShow] = useState(false)
   const [name, setName] = useState('')
@@ -38,15 +40,17 @@ export default function Projects() {
       </div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
         {projects.map((p) => (
-          <div className="card" key={p.id}>
+          <div className="card" key={p.id} onClick={() => navigate('/bugs?project=' + p.id)}
+            style={{ cursor: 'pointer' }} title={'View bugs in ' + p.projectKey}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <span className="chip" style={{ fontWeight: 700, color: 'var(--amber)' }}>{p.projectKey}</span>
+              <span className="chip" style={{ fontWeight: 700, color: 'var(--accent)' }}>{p.projectKey}</span>
               <b style={{ fontSize: 15 }}>{p.name}</b>
             </div>
             <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 12px' }}>{p.description || 'No description.'}</p>
-            <div style={{ display: 'flex', gap: 16, fontSize: 12 }}>
+            <div style={{ display: 'flex', gap: 16, fontSize: 12, alignItems: 'center' }}>
               <span><b style={{ fontSize: 16 }}>{p.bugCount}</b> <span style={{ color: 'var(--faint)' }}>bugs</span></span>
               <span><b style={{ fontSize: 16, color: 'var(--warn)' }}>{p.openCount}</b> <span style={{ color: 'var(--faint)' }}>open</span></span>
+              <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--accent)', fontWeight: 600 }}>View bugs →</span>
             </div>
           </div>
         ))}

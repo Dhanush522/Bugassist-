@@ -10,13 +10,13 @@ import java.util.*;
 /**
  * Rule Engine 2 — Duplicate detection (essential req #12).
  *
- * <p>Uses a <strong>TF&ndash;IDF + cosine similarity</strong> model (see
- * {@link NlpSupport}). This is a standard Information-Retrieval technique:
- * distinctive words such as "debit" or "timeout" are weighted up while
- * boilerplate words are weighted down, so the similarity score reflects
- * meaningful overlap rather than shared filler. Small, transparent boosts are
- * added when two reports share a project or category. The whole computation is
- * deterministic and explainable.</p>
+ * <p>Upgraded from plain token Jaccard overlap to a proper
+ * <strong>TF&ndash;IDF + cosine similarity</strong> model (see {@link NlpSupport}).
+ * This is a standard Information-Retrieval technique: distinctive words such as
+ * "debit" or "timeout" are weighted up while boilerplate words are weighted
+ * down, so the similarity score reflects meaningful overlap rather than shared
+ * filler. Small, transparent boosts are added when two reports share a project
+ * or category. The whole computation is deterministic and explainable.</p>
  */
 @Service
 public class DuplicateDetectionService {
@@ -27,12 +27,14 @@ public class DuplicateDetectionService {
     private final BugRepository bugRepo;
     private final NlpSupport nlp;
     private final EmbeddingService embeddingService;
+    private final PgVectorStore pgVectorStore;
 
     public DuplicateDetectionService(BugRepository bugRepo, NlpSupport nlp,
-                                     EmbeddingService embeddingService) {
+                                     EmbeddingService embeddingService, PgVectorStore pgVectorStore) {
         this.bugRepo = bugRepo;
         this.nlp = nlp;
         this.embeddingService = embeddingService;
+        this.pgVectorStore = pgVectorStore;
     }
 
     public record Match(Bug bug, double similarity) { }
@@ -55,15 +57,15 @@ public class DuplicateDetectionService {
 
     /**
      * Similarity of a candidate against one other bug, computed with an IDF model
-     * built over just the two documents. Used by the contrastive engine for a
-     * specific pair.
+     * built over just the two documents plus (optionally) the wider corpus. Used
+     * by the contrastive engine for a specific pair.
      */
     public double similarity(Bug candidate, Bug other) {
         List<String> ca = nlp.tokenize(textOf(candidate));
         List<String> ob = nlp.tokenize(textOf(other));
         Map<String, Double> idf = nlp.buildIdf(List.of(ca, ob));
         double cos = nlp.cosine(nlp.tfidf(ca, idf), nlp.tfidf(ob, idf));
-        // Optionally blend in semantic-embedding cosine when embeddings are enabled.
+        // Optionally blend in semantic-embedding cosine (free local Ollama) when enabled.
         if (embeddingService.isEnabled()) {
             float[] ea = embeddingService.embed(textOf(candidate));
             float[] eb = embeddingService.embed(textOf(other));
@@ -85,6 +87,21 @@ public class DuplicateDetectionService {
         }
         if (pool.isEmpty()) return List.of();
 
+        // Optional pgvector retrieval: shortlist the semantically-nearest candidates
+        // (scalable ANN) before the explainable TF-IDF/embedding rerank. Safe no-op
+        // when pgvector is disabled/unavailable.
+        if (pgVectorStore.isAvailable() && embeddingService.isEnabled()) {
+            float[] q = embeddingService.embed(textOf(candidate));
+            var hits = q == null ? List.<PgVectorStore.Hit>of() : pgVectorStore.nearest(q, 25, excludeId);
+            if (!hits.isEmpty()) {
+                Set<String> near = new HashSet<>();
+                for (var h : hits) near.add(h.bugId());
+                List<Bug> shortlisted = new ArrayList<>();
+                for (Bug b : pool) if (near.contains(b.getId())) shortlisted.add(b);
+                if (!shortlisted.isEmpty()) pool = shortlisted;
+            }
+        }
+
         // Build the corpus: every candidate document plus the new report.
         List<List<String>> corpus = new ArrayList<>(pool.size() + 1);
         List<List<String>> poolTokens = new ArrayList<>(pool.size());
@@ -98,14 +115,14 @@ public class DuplicateDetectionService {
 
         Map<String, Double> idf = nlp.buildIdf(corpus);
         Map<String, Double> candVec = nlp.tfidf(candTokens, idf);
+
         boolean useEmb = embeddingService.isEnabled();
         float[] candEmb = useEmb ? embeddingService.embed(textOf(candidate)) : null;
 
         List<Match> matches = new ArrayList<>();
         for (int i = 0; i < pool.size(); i++) {
             double cos = nlp.cosine(candVec, nlp.tfidf(poolTokens.get(i), idf));
-            // Blend in semantic-embedding cosine (free/local, optional) when enabled.
-            if (useEmb && candEmb != null) {
+            if (candEmb != null) {
                 float[] e = embeddingService.embed(textOf(pool.get(i)));
                 if (e != null) cos = 0.5 * cos + 0.5 * embeddingService.cosine(candEmb, e);
             }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { bugsApi } from '../api/bugs'
 import { projectsApi } from '../api/projects'
 import { apiError } from '../api/client'
@@ -17,14 +18,25 @@ export default function BugList() {
   const [projects, setProjects] = useState([])
   const [openId, setOpenId] = useState(null)
 
+  const [params] = useSearchParams()
   const [q, setQ] = useState('')
-  const [fStatus, setFStatus] = useState('')
-  const [fPriority, setFPriority] = useState('')
-  const [fProject, setFProject] = useState('')
+  const [fStatus, setFStatus] = useState(params.get('status') || '')
+  const [fPriority, setFPriority] = useState(params.get('priority') || '')
+  const [fProject, setFProject] = useState(params.get('project') || '')
+  const [group, setGroup] = useState(params.get('group') || '')   // '', 'open', 'resolved'
   const [onlyMine, setOnlyMine] = useState(false)
 
   const load = () => {
     bugsApi.list().then(setBugs).catch((e) => push(apiError(e), 'bad'))
+  }
+  const exportCsv = async () => {
+    try {
+      const blob = await bugsApi.exportCsv()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'bugs.csv'; a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) { push(apiError(e), 'bad') }
   }
   useEffect(() => {
     load()
@@ -34,6 +46,8 @@ export default function BugList() {
   if (bugs === null) return <Spinner />
 
   const filtered = bugs.filter((b) => {
+    if (group === 'open' && ['RESOLVED', 'CLOSED', 'DUPLICATE'].includes(b.status)) return false
+    if (group === 'resolved' && !['RESOLVED', 'CLOSED'].includes(b.status)) return false
     if (fStatus && b.status !== fStatus) return false
     if (fPriority && b.priority !== fPriority.toUpperCase()) return false
     if (fProject && b.projectId !== fProject) return false
@@ -67,6 +81,12 @@ export default function BugList() {
         {user.role === 'DEVELOPER' && (
           <button className={'btn sm' + (onlyMine ? ' pri' : '')} onClick={() => setOnlyMine((m) => !m)}>Assigned to me</button>
         )}
+        {group && (
+          <button className="btn sm pri" onClick={() => setGroup('')}>
+            {group === 'open' ? 'Open' : 'Resolved'} only ✕
+          </button>
+        )}
+        <button className="btn sm" onClick={exportCsv}><Icon name="chart" size={14} />Export CSV</button>
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

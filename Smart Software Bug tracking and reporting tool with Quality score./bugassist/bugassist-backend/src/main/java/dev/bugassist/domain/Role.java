@@ -1,3 +1,3 @@
 package dev.bugassist.domain;
 
-public enum Role { REPORTER, DEVELOPER, ADMIN }
+public enum Role { REPORTER, DEVELOPER, TESTER, ADMIN }

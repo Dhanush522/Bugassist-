@@ -14,11 +14,12 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
   const { user } = useAuth()
   const { push } = useToast()
   const [bug, setBug] = useState(null)
-  const [priority, setPriority] = useState(null)
   const [triage, setTriage] = useState(null)
   const [developers, setDevelopers] = useState([])
   const [tab, setTab] = useState('details')
   const [comment, setComment] = useState('')
+  const [summary, setSummary] = useState(null)
+  const [summarising, setSummarising] = useState(false)
 
   const canManage = user.role === 'ADMIN' || user.role === 'DEVELOPER'
   const isAdmin = user.role === 'ADMIN'
@@ -27,14 +28,6 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
 
   useEffect(() => { load() }, [bugId])
   useEffect(() => {
-    // Explainable priority (desirable req #4) — loaded for developers/admins.
-    if (canManage && !priority) {
-      bugsApi.priority(bugId).then(setPriority).catch(() => {})
-      if (isAdmin) usersApi.developers().then(setDevelopers).catch(() => {})
-    }
-  }, [bugId])
-  useEffect(() => {
-    // Triage panel (dev suggestions + contrastive duplicates) — loaded on demand.
     if (tab === 'triage' && canManage && !triage) {
       bugsApi.triage(bugId).then(setTriage).catch((e) => push(apiError(e), 'bad'))
       if (isAdmin) usersApi.developers().then(setDevelopers).catch(() => {})
@@ -71,6 +64,18 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
     try { await bugsApi.requestInfo(bugId, ''); push('Requested more information from the reporter', 'info'); refresh() }
     catch (e) { push(apiError(e), 'bad') }
   }
+  const linkExternal = async () => {
+    const url = window.prompt('Paste the GitHub / GitLab issue URL (leave blank to remove):', bug.externalUrl || '')
+    if (url === null) return
+    try { await bugsApi.setExternalLink(bugId, url); push(url.trim() ? 'External issue linked' : 'Link removed', 'info'); refresh() }
+    catch (e) { push(apiError(e), 'bad') }
+  }
+  const doSummarise = async () => {
+    setSummarising(true)
+    try { setSummary(await bugsApi.summary(bugId)) }
+    catch (e) { push(apiError(e), 'bad') }
+    finally { setSummarising(false) }
+  }
   const openAttachment = async (att) => {
     try {
       const blob = await bugsApi.attachmentBlob(bugId, att.id)
@@ -89,7 +94,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
     return <Modal title="Loading…" onClose={onClose}><Spinner /></Modal>
   }
 
-  const foot = !canManage
+  const foot = user.role === 'reporter' || user.role === 'REPORTER'
     ? <button className="btn" onClick={onClose}>Close</button>
     : (
       <>
@@ -106,6 +111,12 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
         <StatusPill status={bug.status} />
         <span className="chip">{bug.category || 'Uncategorised'}</span>
         <span className="chip">{bug.projectKey}</span>
+        {bug.externalUrl && (
+          <a className="chip" href={bug.externalUrl} target="_blank" rel="noreferrer"
+            style={{ color: 'var(--accent)', borderColor: 'var(--accent)' }}>
+            <Icon name="link" size={12} />Tracker issue
+          </a>
+        )}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <Avatar user={bug.reporter} size={22} />
           <span style={{ fontSize: 12, color: 'var(--faint)' }}>reported by {bug.reporter?.name}, {fmtDate(bug.createdAt)}</span>
@@ -120,7 +131,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
       )}
 
       <div className="tabs">
-        {(canManage ? ['details', 'triage', 'comments', 'activity'] : ['details', 'comments', 'activity']).map((t) => (
+        {['details', 'triage', 'comments', 'activity'].map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
             {t === 'comments' && bug.comments?.length > 0 && <span className="badge-n" style={{ marginLeft: 6 }}>{bug.comments.length}</span>}
@@ -131,6 +142,21 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
       {tab === 'details' && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 18 }}>
           <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <button className="btn sm" onClick={doSummarise} disabled={summarising}>
+                <Icon name="spark" size={13} />{summarising ? 'Summarising…' : 'Summarise'}
+              </button>
+              {summary && (
+                <span style={{ fontSize: 11, color: 'var(--faint)' }}>
+                  {summary.aiGenerated ? 'AI (local Ollama)' : 'rule-based summary'}
+                </span>
+              )}
+            </div>
+            {summary && (
+              <div className="reason" style={{ marginTop: 0, marginBottom: 14 }}>
+                {summary.summary}
+              </div>
+            )}
             <Section label="Description">{bug.description}</Section>
             <Section label="Steps to reproduce" mono>{bug.steps || '—'}</Section>
             <div className="row">
@@ -138,14 +164,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
               <Section label="Actual result">{bug.actual || '—'}</Section>
             </div>
             {bug.logs && <Section label="Logs / errors" mono>{bug.logs}</Section>}
-            {priority && (
-              <div className="reason">
-                <b>Why priority {cap(priority.level)}:</b>{' '}
-                {priority.reasons.length ? priority.reasons.join('; ') : 'No strong signals — defaults to Low'}
-                {' '}(rule score {priority.points}).
-              </div>
-            )}
-            <div style={{ marginTop: 14 }}>
+            <div style={{ marginBottom: 14 }}>
               <div className="sec-label">Evidence</div>
               {(bug.attachments || []).length === 0 && <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>No files attached.</div>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -166,31 +185,16 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
             <MetaRow k="Frequency" v={cap(bug.frequency) || '—'} />
             <MetaRow k="Assignee" v={bug.assignee ? bug.assignee.name : 'Unassigned'} />
             <MetaRow k="Updated" v={fmtDate(bug.updatedAt)} />
+            {canManage && (
+              <button className="btn sm" style={{ width: '100%', marginTop: 8, justifyContent: 'center' }} onClick={linkExternal}>
+                <Icon name="link" size={13} />{bug.externalUrl ? 'Edit tracker link' : 'Link GitHub/GitLab'}
+              </button>
+            )}
             <div className="divider" />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <QualityRing score={bug.quality} />
               <div style={{ fontSize: 12, fontWeight: 700, color: gradeColor(bug.quality) }}>{grade(bug.quality)} quality</div>
             </div>
-            {canManage && (
-              <>
-                <div className="divider" />
-                <div className="field">
-                  <label>Update status</label>
-                  <select className="sel" value={bug.status} onChange={(e) => setStatus(e.target.value)}>
-                    {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                  </select>
-                </div>
-                {isAdmin && (
-                  <div className="field">
-                    <label>Assign to developer</label>
-                    <select className="sel" value={bug.assignee?.id || ''} onChange={(e) => assign(e.target.value)}>
-                      <option value="">Unassigned</option>
-                      {developers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
           </div>
         </div>
       )}
@@ -286,7 +290,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                       <span className={'rec-badge rec-' + c.recommendation.toLowerCase()}>{RECO_LABEL[c.recommendation] || c.recommendation}</span>
                       <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{c.recommendationReason} <b style={{ color: 'var(--ink)' }}>({c.confidence}% confidence)</b></span>
                     </div>
-                    {bug.status !== 'DUPLICATE' && (
+                    {canManage && bug.status !== 'DUPLICATE' && (
                       <div className="rec-actions">
                         {isAdmin && <button className="btn sm" onClick={() => markDuplicate(c.other.id)}>Mark as duplicate</button>}
                         <button className="btn sm" onClick={() => markRelated(c.other.id)}>Link as related</button>
@@ -346,20 +350,90 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
       )}
 
       {tab === 'activity' && (
-        <div>
-          {(bug.activities || []).length === 0 && <div style={{ color: 'var(--faint)', fontSize: 13 }}>No activity recorded.</div>}
-          {[...(bug.activities || [])].reverse().map((a) => (
-            <div key={a.id} style={{ display: 'flex', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
-              <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', marginTop: 6, flex: '0 0 8px' }} />
-              <div>
-                <div style={{ fontSize: 13 }}>{a.text}</div>
-                <div style={{ fontSize: 11, color: 'var(--faint)' }}>{a.actor?.name} · {fmtDate(a.createdAt)}</div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <ActivityTimeline bug={bug} />
       )}
     </Modal>
+  )
+}
+
+// Infers an icon + accent colour from the activity text so the timeline reads at a glance.
+function activityStyle(text) {
+  const t = (text || '').toLowerCase()
+  if (t.includes('report') || t.includes('created') || t.includes('submitted')) return { icon: 'plus', color: 'var(--ok)' }
+  if (t.includes('assign')) return { icon: 'users', color: 'var(--violet)' }
+  if (t.includes('resolv') || t.includes('closed') || t.includes('fixed')) return { icon: 'bug', color: 'var(--ok)' }
+  if (t.includes('reopen')) return { icon: 'alert', color: 'var(--amber)' }
+  if (t.includes('priority') || t.includes('severity') || t.includes('triage')) return { icon: 'chart', color: 'var(--accent)' }
+  if (t.includes('status')) return { icon: 'dash', color: 'var(--accent)' }
+  if (t.includes('comment')) return { icon: 'comment', color: 'var(--muted)' }
+  return { icon: 'bug', color: 'var(--amber)' }
+}
+
+function relTime(iso) {
+  if (!iso) return ''
+  const then = new Date(iso).getTime()
+  const s = Math.round((Date.now() - then) / 1000)
+  if (s < 60) return 'just now'
+  const m = Math.round(s / 60); if (m < 60) return `${m}m ago`
+  const h = Math.round(m / 60); if (h < 24) return `${h}h ago`
+  const d = Math.round(h / 24); if (d < 30) return `${d}d ago`
+  return fmtDate(iso)
+}
+
+function dayKey(iso) {
+  const d = new Date(iso)
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+function ActivityTimeline({ bug }) {
+  const acts = [...(bug.activities || [])].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  if (acts.length === 0) return <div style={{ color: 'var(--faint)', fontSize: 13 }}>No activity recorded yet.</div>
+
+  // Group by calendar day (newest first).
+  const groups = []
+  for (const a of acts) {
+    const k = dayKey(a.createdAt)
+    let g = groups.find((x) => x.k === k)
+    if (!g) { g = { k, items: [] }; groups.push(g) }
+    g.items.push(a)
+  }
+
+  return (
+    <div>
+      <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 14 }}>
+        {acts.length} event{acts.length === 1 ? '' : 's'} · reported by <b style={{ color: 'var(--muted)' }}>{bug.reporter?.name || 'unknown'}</b> {relTime(bug.createdAt)}
+      </div>
+      {groups.map((g) => (
+        <div key={g.k} style={{ marginBottom: 18 }}>
+          <div className="sec-label" style={{ marginBottom: 10 }}>{g.k}</div>
+          <div style={{ position: 'relative', paddingLeft: 26 }}>
+            {/* vertical rail */}
+            <div style={{ position: 'absolute', left: 11, top: 4, bottom: 4, width: 2, background: 'var(--line)' }} />
+            {g.items.map((a) => {
+              const st = activityStyle(a.text)
+              return (
+                <div key={a.id} style={{ position: 'relative', paddingBottom: 16 }}>
+                  <div style={{
+                    position: 'absolute', left: -26, top: 0, width: 24, height: 24, borderRadius: '50%',
+                    background: 'var(--panel)', border: `2px solid ${st.color}`, color: st.color,
+                    display: 'grid', placeItems: 'center',
+                  }}>
+                    <Icon name={st.icon} size={12} />
+                  </div>
+                  <div style={{ fontSize: 13, lineHeight: 1.45 }}>{a.text}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 4 }}>
+                    {a.actor && <Avatar user={a.actor} size={18} />}
+                    <span style={{ fontSize: 11.5, color: 'var(--faint)' }}>
+                      {a.actor?.name || 'System'} · {relTime(a.createdAt)}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -394,7 +468,7 @@ function Section({ label, children, mono }) {
       <div className="sec-label">{label}</div>
       <div className={mono ? 'mono' : ''} style={{
         fontSize: mono ? 12 : 13, whiteSpace: 'pre-wrap', lineHeight: 1.6,
-        ...(mono ? { background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px' } : {}),
+        ...(mono ? { background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px' } : {}),
       }}>{children}</div>
     </div>
   )

@@ -85,8 +85,19 @@ public class Bug {
     @Column(nullable = false)
     private int quality = 0;
 
-    /** If this bug is a duplicate, the id of the original it was linked to. */
+    /**
+     * If this bug is a duplicate, the id of the original it was linked to.
+     */
     private String duplicateOf;
+
+    /**
+     * Reporter mode for the adaptive form (essential brief: general public vs
+     * technical users). GENERAL reporters get a simplified, less-blocking form;
+     * TECHNICAL reporters are asked for the full technical detail.
+     * Nullable so Hibernate can add the column to a table that already has rows
+     * (existing bugs are treated as TECHNICAL — see MissingInfoService).
+     */
+    private String reportMode = "TECHNICAL";
 
     /**
      * Ids of bugs linked as "related" (contrastive triage — related but not the
@@ -96,6 +107,9 @@ public class Bug {
     @CollectionTable(name = "bug_related", joinColumns = @JoinColumn(name = "bug_id"))
     @Column(name = "related_id")
     private Set<String> relatedIds = new LinkedHashSet<>();
+
+    /** Optional link to an external tracker issue (GitHub / GitLab). */
+    private String externalUrl;
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
@@ -270,12 +284,28 @@ public class Bug {
         this.duplicateOf = duplicateOf;
     }
 
+    public String getReportMode() {
+        return reportMode;
+    }
+
+    public void setReportMode(String reportMode) {
+        this.reportMode = reportMode;
+    }
+
     public Set<String> getRelatedIds() {
         return relatedIds;
     }
 
     public void setRelatedIds(Set<String> relatedIds) {
         this.relatedIds = relatedIds;
+    }
+
+    public String getExternalUrl() {
+        return externalUrl;
+    }
+
+    public void setExternalUrl(String externalUrl) {
+        this.externalUrl = externalUrl;
     }
 
     public Instant getCreatedAt() {

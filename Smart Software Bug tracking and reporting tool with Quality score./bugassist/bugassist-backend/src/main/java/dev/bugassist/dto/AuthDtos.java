@@ -17,11 +17,8 @@ public class AuthDtos {
             @Email @NotBlank String email,
             @NotBlank String password) { }
 
-    /**
-     * Submitting a one-time code (registration email verify or login 2FA).
-     * {@code companyId} is optional and only used on email verification: a valid
-     * unused company ID upgrades the new account to DEVELOPER.
-     */
+    /** Submitting a one-time code (registration verify or login 2FA).
+     *  companyId is optional — a valid admin-issued code upgrades the new user to developer/tester. */
     public record VerifyRequest(
             @Email @NotBlank String email,
             @NotBlank String code,

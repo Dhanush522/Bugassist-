@@ -1,6 +1,7 @@
 package dev.bugassist.service;
 
 import dev.bugassist.domain.*;
+import dev.bugassist.dto.BugDtos;
 import dev.bugassist.dto.BugDtos.*;
 import dev.bugassist.exception.ApiException;
 import dev.bugassist.exception.MissingInfoException;
@@ -16,11 +17,6 @@ import java.util.List;
 import static dev.bugassist.service.ServiceSupport.currentUser;
 import static dev.bugassist.service.ServiceSupport.parseEnum;
 
-/**
- * Core bug workflow: structured reporting with a missing-information gate,
- * explainable quality scoring and priority classification, role-scoped listing,
- * status updates, assignment and comments.
- */
 @Service
 public class BugService {
 
@@ -34,18 +30,22 @@ public class BugService {
     private final DeveloperSuggestionService suggestionService;
     private final InterviewService interviewService;
     private final ContrastiveTriageService contrastiveService;
-    private final MailService mailService;
+    private final AiTextService aiTextService;
     private final StorageService storageService;
+    private final AttachmentRepository attachmentRepo;
+    private final MailService mailService;
+    private final EmbeddingService embeddingService;
+    private final PgVectorStore pgVectorStore;
     private final PriorityClassifierService priorityClassifier;
 
     @Value("${bugassist.auto-assign.enabled:true}")
     private boolean autoAssignEnabled;
 
-    /** Flag placeholder / keyboard-mashed reports and strike the account after repeated offences. */
+    /** Reject reports whose prose is mostly gibberish/placeholder text. */
     @Value("${bugassist.gibberish.block:true}")
     private boolean gibberishBlock;
 
-    /** Priority engine used at submission: "rules" (default, explainable) or "ml" (trained Naive-Bayes). */
+    /** Priority engine used at submission: "rules" (default, explainable) or "ml" (trained classifier). */
     @Value("${bugassist.priority.model:rules}")
     private String priorityModel;
 
@@ -56,8 +56,12 @@ public class BugService {
                       DeveloperSuggestionService suggestionService,
                       InterviewService interviewService,
                       ContrastiveTriageService contrastiveService,
-                      MailService mailService,
+                      AiTextService aiTextService,
                       StorageService storageService,
+                      AttachmentRepository attachmentRepo,
+                      MailService mailService,
+                      EmbeddingService embeddingService,
+                      PgVectorStore pgVectorStore,
                       PriorityClassifierService priorityClassifier) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
@@ -69,23 +73,38 @@ public class BugService {
         this.suggestionService = suggestionService;
         this.interviewService = interviewService;
         this.contrastiveService = contrastiveService;
-        this.mailService = mailService;
+        this.aiTextService = aiTextService;
         this.storageService = storageService;
+        this.attachmentRepo = attachmentRepo;
+        this.mailService = mailService;
+        this.embeddingService = embeddingService;
+        this.pgVectorStore = pgVectorStore;
         this.priorityClassifier = priorityClassifier;
     }
 
-    /**
-     * Priority for a new/updated bug: the trained ML classifier when
-     * bugassist.priority.model=ml (and it trained), otherwise the explainable rules.
-     * The rule engine still powers the /priority and /triage "why" views regardless.
-     */
-    private Priority classifyPriority(Bug bug) {
-        if ("ml".equalsIgnoreCase(priorityModel) && priorityClassifier.isTrained()) {
-            String text = (trim(bug.getTitle()) == null ? "" : trim(bug.getTitle())) + " "
-                    + (trim(bug.getDescription()) == null ? "" : trim(bug.getDescription()));
-            return priorityClassifier.predict(text).label();
+    private String embedText(Bug b) {
+        return trim(b.getTitle()) + " " + trim(b.getDescription()) + " " + trim(b.getSteps());
+    }
+
+    /** Store a bug's embedding in pgvector when both are enabled (safe no-op otherwise). */
+    private void indexEmbedding(Bug bug) {
+        if (pgVectorStore.isAvailable() && embeddingService.isEnabled()) {
+            float[] e = embeddingService.embed(embedText(bug));
+            if (e != null) pgVectorStore.upsert(bug.getId(), e);
         }
-        return priorityService.classify(bug).level();
+    }
+
+    /** Admin: backfill pgvector embeddings for all bugs. Returns how many were indexed. */
+    @Transactional(readOnly = true)
+    public int reindexEmbeddings() {
+        requireAdmin();
+        if (!pgVectorStore.isAvailable() || !embeddingService.isEnabled()) return 0;
+        int n = 0;
+        for (Bug b : bugRepo.findAll()) {
+            float[] e = embeddingService.embed(embedText(b));
+            if (e != null) { pgVectorStore.upsert(b.getId(), e); n++; }
+        }
+        return n;
     }
 
     private void notify(User to, String subject, String body) {
@@ -115,6 +134,7 @@ public class BugService {
         bug.setSeverity(parseEnum(Severity.class, req.severity()));
         bug.setFrequency(parseEnum(Frequency.class, req.frequency()));
         bug.setLogs(trim(req.logs()));
+        bug.setReportMode("GENERAL".equalsIgnoreCase(req.reportMode()) ? "GENERAL" : "TECHNICAL");
 
         // Essential req #6 — block submission if required fields are missing.
         List<MissingInfoService.Field> missing = missingInfoService.missingRequired(bug);
@@ -148,7 +168,7 @@ public class BugService {
             }
         }
 
-        // Essential req #7 & #12 — compute quality and priority via rule engines.
+        // Essential req #7 & #12 — compute quality and priority.
         bug.setQuality(qualityService.score(bug));
         bug.setPriority(classifyPriority(bug));
         bug.setStatus(BugStatus.NEW);
@@ -159,18 +179,28 @@ public class BugService {
         Bug saved = bugRepo.save(bug);
         saved.getActivities().add(new Activity(saved, me, "created", "Bug reported"));
         saved = bugRepo.save(saved);
-        saved = autoAllocate(saved, me);   // automatic developer allocation for high-priority bugs
+        indexEmbedding(saved);   // optional pgvector index (no-op unless enabled)
+        saved = autoAllocate(saved, me);   // automatic developer allocation (anti-bounce guarded)
         return BugDto.from(saved);
+    }
+
+    /** Priority via the trained ML classifier when configured, else the explainable rules. */
+    private Priority classifyPriority(Bug bug) {
+        if ("ml".equalsIgnoreCase(priorityModel) && priorityClassifier.isTrained()) {
+            String text = trim(bug.getTitle()) + " " + trim(bug.getDescription());
+            return priorityClassifier.predict(text).label();
+        }
+        return priorityService.classify(bug).level();
     }
 
     /**
      * Automatic developer allocation (brief requirement). Assigns the top
-     * suggestion when the anti-bounce routing is confident, but only for serious
-     * ("major threat") bugs; lower-priority ones wait for manual triage rather
-     * than risk a costly mis-assignment.
+     * suggestion when the anti-bounce routing is confident; otherwise leaves the
+     * bug in the triage queue rather than risk a costly mis-assignment.
      */
     private Bug autoAllocate(Bug bug, User actor) {
         if (!autoAssignEnabled || bug.getAssignee() != null) return bug;
+        // Only auto-allocate serious bugs; lower-priority ones wait for manual triage.
         if (bug.getPriority() != Priority.HIGH && bug.getPriority() != Priority.CRITICAL) return bug;
         var routing = suggestionService.route(bug);
         if (routing.routeToTriage() || routing.suggestions().isEmpty()) return bug;
@@ -207,32 +237,6 @@ public class BugService {
         return BugDto.from(bug);
     }
 
-    /** Live quality breakdown for an unsaved candidate (used by the report form). */
-    public QualityDto previewQuality(CreateBugRequest req) {
-        Bug candidate = new Bug();
-        candidate.setTitle(trim(req.title()));
-        candidate.setDescription(trim(req.description()));
-        candidate.setSteps(trim(req.steps()));
-        candidate.setExpected(trim(req.expected()));
-        candidate.setActual(trim(req.actual()));
-        candidate.setBrowser(trim(req.browser()));
-        candidate.setDevice(trim(req.device()));
-        candidate.setCategory(trim(req.category()));
-        candidate.setSeverity(parseEnum(Severity.class, req.severity()));
-        candidate.setLogs(trim(req.logs()));
-        return toQualityDto(qualityService.evaluate(candidate));
-    }
-
-    public QualityDto quality(String id) {
-        return toQualityDto(qualityService.evaluate(require(id)));
-    }
-
-    /** Explainable priority for a saved bug (essential req #12). */
-    public PriorityDto priority(String id) {
-        var pr = priorityService.classify(require(id));
-        return new PriorityDto(pr.level().name(), pr.points(), pr.reasons());
-    }
-
     /** Live duplicate check for an unsaved candidate (used by the report form). */
     public List<DuplicateMatchDto> checkDuplicates(CreateBugRequest req) {
         Bug candidate = new Bug();
@@ -248,9 +252,25 @@ public class BugService {
                 .toList();
     }
 
+    /** Quality breakdown for an unsaved candidate. */
+    public QualityDto previewQuality(CreateBugRequest req) {
+        Bug candidate = new Bug();
+        candidate.setTitle(trim(req.title()));
+        candidate.setDescription(trim(req.description()));
+        candidate.setSteps(trim(req.steps()));
+        candidate.setExpected(trim(req.expected()));
+        candidate.setActual(trim(req.actual()));
+        candidate.setBrowser(trim(req.browser()));
+        candidate.setDevice(trim(req.device()));
+        candidate.setCategory(trim(req.category()));
+        candidate.setSeverity(parseEnum(Severity.class, req.severity()));
+        candidate.setLogs(trim(req.logs()));
+        var r = qualityService.evaluate(candidate);
+        return toQualityDto(r);
+    }
+
     // ---------- triage panel ----------
     public TriageDto triage(String id) {
-        requireDeveloperOrAdmin();
         Bug bug = require(id);
         var pr = priorityService.classify(bug);
         var priority = new PriorityDto(pr.level().name(), pr.points(), pr.reasons());
@@ -283,7 +303,6 @@ public class BugService {
 
     /** Contrastive analysis of one bug against another (headline feature). */
     public ContrastiveDto contrast(String id, String otherId) {
-        requireDeveloperOrAdmin();
         Bug bug = require(id);
         Bug other = require(otherId);
         return toContrastiveDto(bug, other);
@@ -308,9 +327,17 @@ public class BugService {
         }
         var qs = interviewService.interview(bug);
         String category = qs.isEmpty() ? "General" : qs.get(0).category();
-        List<InterviewQuestionDto> dtos = qs.stream()
-                .map(q -> new InterviewQuestionDto(q.topic(), q.question(), q.importance(), q.category()))
-                .toList();
+
+        // Optional free Spring AI (Ollama) phrasing — falls back to the curated
+        // wording when AI is disabled or unavailable. The topics never change.
+        List<String> phrased = aiTextService.naturaliseQuestions(category,
+                qs.stream().map(InterviewService.Question::question).toList());
+
+        List<InterviewQuestionDto> dtos = new java.util.ArrayList<>();
+        for (int i = 0; i < qs.size(); i++) {
+            var q = qs.get(i);
+            dtos.add(new InterviewQuestionDto(q.topic(), phrased.get(i), q.importance(), q.category()));
+        }
         return new InterviewDto(category, dtos);
     }
 
@@ -332,7 +359,7 @@ public class BugService {
             String addendum = interviewService.formatAnswers(mapped);
             bug.setDescription((bug.getDescription() == null ? "" : bug.getDescription()) + addendum);
             bug.setQuality(qualityService.score(bug));
-            bug.setPriority(classifyPriority(bug));
+            bug.setPriority(priorityService.classify(bug).level());
             bug.setUpdatedAt(Instant.now());
             bug.getActivities().add(new Activity(bug, me, "interview",
                     "Added " + mapped.size() + " follow-up answer(s) via adaptive interview"));
@@ -341,20 +368,7 @@ public class BugService {
         return new InterviewResultDto(before, bug.getQuality(), BugDto.from(bug));
     }
 
-    // ---------- contrastive triage actions ----------
-    @Transactional
-    public BugDto markDuplicate(String id, String originalId) {
-        requireAdmin();
-        Bug bug = require(id);
-        Bug original = require(originalId);
-        bug.setStatus(BugStatus.DUPLICATE);
-        bug.setDuplicateOf(original.getId());
-        bug.setUpdatedAt(Instant.now());
-        bug.getActivities().add(new Activity(bug, currentUser(), "duplicate",
-                "Marked as duplicate of \"" + original.getTitle() + "\""));
-        return BugDto.from(bugRepo.save(bug));
-    }
-
+    // ---------- contrastive actions ----------
     @Transactional
     public BugDto markRelated(String id, String otherId) {
         requireDeveloperOrAdmin();
@@ -386,6 +400,10 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
+    public QualityDto quality(String id) {
+        return toQualityDto(qualityService.evaluate(require(id)));
+    }
+
     // ---------- actions (developer / admin) ----------
     @Transactional
     public BugDto updateStatus(String id, String statusStr) {
@@ -396,7 +414,10 @@ public class BugService {
         bug.setUpdatedAt(Instant.now());
         bug.getActivities().add(new Activity(bug, currentUser(), "status",
                 "Status -> " + pretty(status.name())));
-        return BugDto.from(bugRepo.save(bug));
+        BugDto dto = BugDto.from(bugRepo.save(bug));
+        notify(bug.getReporter(), "Your bug \"" + bug.getTitle() + "\" changed status",
+                "The status of your report is now: " + pretty(status.name()) + ".");
+        return dto;
     }
 
     @Transactional
@@ -416,6 +437,9 @@ public class BugService {
             if (bug.getStatus() == BugStatus.NEW) bug.setStatus(BugStatus.TRIAGED);
             bug.getActivities().add(new Activity(bug, currentUser(), "assign",
                     "Assigned to " + dev.getName()));
+            notify(dev, "You were assigned bug \"" + bug.getTitle() + "\"",
+                    "You have been assigned a " + bug.getPriority().name().toLowerCase()
+                    + "-priority bug in " + bug.getProject().getProjectKey() + ".");
         }
         bug.setUpdatedAt(Instant.now());
         return BugDto.from(bugRepo.save(bug));
@@ -429,25 +453,140 @@ public class BugService {
         bug.getComments().add(new Comment(bug, me, text.trim()));
         bug.getActivities().add(new Activity(bug, me, "comment", "Added a comment"));
         bug.setUpdatedAt(Instant.now());
+        BugDto dto = BugDto.from(bugRepo.save(bug));
+        // Notify the reporter of developer/admin comments on their report.
+        if (!me.getId().equals(bug.getReporter().getId())) {
+            notify(bug.getReporter(), "New comment on your bug \"" + bug.getTitle() + "\"",
+                    me.getName() + " commented: " + text.trim());
+        }
+        return dto;
+    }
+
+    // ---------- external tracker link (GitHub / GitLab) ----------
+    @Transactional
+    public BugDto setExternalLink(String id, String url) {
+        requireDeveloperOrAdmin();
+        Bug bug = require(id);
+        String u = url == null ? null : url.trim();
+        if (u != null && !u.isEmpty() && !(u.startsWith("http://") || u.startsWith("https://"))) {
+            throw ApiException.badRequest("Link must be an http(s) URL.");
+        }
+        bug.setExternalUrl(u == null || u.isEmpty() ? null : u);
+        bug.setUpdatedAt(Instant.now());
+        bug.getActivities().add(new Activity(bug, currentUser(), "link",
+                bug.getExternalUrl() == null ? "Removed external issue link" : "Linked an external tracker issue"));
         return BugDto.from(bugRepo.save(bug));
     }
 
-    // ---------- file evidence (screenshots / attachments) ----------
+    // ---------- CSV export (desirable / optional req) ----------
+    public String exportCsv() {
+        List<Bug> bugs = switch (currentUser().getRole()) {
+            case REPORTER -> bugRepo.findByReporterOrderByCreatedAtDesc(currentUser());
+            default -> bugRepo.findAllByOrderByCreatedAtDesc();
+        };
+        StringBuilder sb = new StringBuilder();
+        sb.append("Reference,Title,Project,Category,Severity,Priority,Status,Quality,Reporter,Assignee,Created\n");
+        for (Bug b : bugs) {
+            String ref = b.getProject().getProjectKey() + "-"
+                    + b.getId().substring(Math.max(0, b.getId().length() - 4));
+            sb.append(String.join(",",
+                    csv(ref), csv(b.getTitle()), csv(b.getProject().getProjectKey()),
+                    csv(b.getCategory()), csv(b.getSeverity() == null ? "" : b.getSeverity().name()),
+                    csv(b.getPriority().name()), csv(b.getStatus().name()), csv(String.valueOf(b.getQuality())),
+                    csv(b.getReporter().getName()), csv(b.getAssignee() == null ? "" : b.getAssignee().getName()),
+                    csv(b.getCreatedAt().toString()))).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String csv(String v) {
+        if (v == null) return "";
+        String s = v.replace("\"", "\"\"");
+        return (s.contains(",") || s.contains("\"") || s.contains("\n")) ? "\"" + s + "\"" : s;
+    }
+
+    @Transactional
+    public BugDto markDuplicate(String id, String originalId) {
+        requireAdmin();
+        Bug bug = require(id);
+        Bug original = require(originalId);
+        bug.setStatus(BugStatus.DUPLICATE);
+        bug.setDuplicateOf(original.getId());
+        bug.setUpdatedAt(Instant.now());
+        bug.getActivities().add(new Activity(bug, currentUser(), "duplicate",
+                "Marked as duplicate of \"" + original.getTitle() + "\""));
+        return BugDto.from(bugRepo.save(bug));
+    }
+
+    // ---------- grounded summarisation (LLM, with rule-based fallback) ----------
+    public SummaryDto summarise(String id) {
+        Bug bug = require(id);
+        User me = currentUser();
+        if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
+            throw ApiException.forbidden("You can only summarise bugs you reported.");
+        }
+        StringBuilder content = new StringBuilder();
+        content.append("Title: ").append(nz(bug.getTitle())).append('\n');
+        content.append("Category: ").append(nz(bug.getCategory()))
+               .append(", Severity: ").append(bug.getSeverity() == null ? "-" : bug.getSeverity().name())
+               .append(", Priority: ").append(bug.getPriority().name()).append('\n');
+        content.append("Description: ").append(nz(bug.getDescription())).append('\n');
+        if (bug.getSteps() != null) content.append("Steps: ").append(bug.getSteps()).append('\n');
+        if (bug.getExpected() != null) content.append("Expected: ").append(bug.getExpected()).append('\n');
+        if (bug.getActual() != null) content.append("Actual: ").append(bug.getActual()).append('\n');
+        if (bug.getLogs() != null) content.append("Logs: ").append(bug.getLogs()).append('\n');
+        if (!bug.getComments().isEmpty()) {
+            content.append("Discussion:\n");
+            bug.getComments().forEach(c -> content.append("- ").append(c.getText()).append('\n'));
+        }
+
+        String fallback = extractiveSummary(bug);
+        String summary = aiTextService.summarise(content.toString(), fallback);
+        return new SummaryDto(summary, aiTextService.isEnabled());
+    }
+
+    /** Deterministic extractive summary from structured fields (used when AI is off). */
+    private String extractiveSummary(Bug bug) {
+        StringBuilder s = new StringBuilder();
+        String cat = bug.getCategory() == null ? "General" : bug.getCategory();
+        s.append(cat).append(" issue in ").append(bug.getProject().getProjectKey())
+         .append(": ").append(nz(bug.getTitle())).append(". ");
+        if (bug.getExpected() != null && bug.getActual() != null) {
+            s.append("Expected ").append(trimTo(bug.getExpected(), 120))
+             .append("; actual ").append(trimTo(bug.getActual(), 120)).append(". ");
+        }
+        s.append("Priority ").append(pretty(bug.getPriority().name()))
+         .append(", quality ").append(bug.getQuality()).append("/100");
+        int c = bug.getComments().size();
+        s.append(c > 0 ? ", with " + c + " comment(s)." : ".");
+        return s.toString();
+    }
+
+    private static String nz(String v) { return v == null || v.isBlank() ? "—" : v; }
+    private static String trimTo(String v, int max) {
+        v = v.trim().replaceAll("\\s+", " ");
+        return v.length() <= max ? v : v.substring(0, max) + "…";
+    }
+
+    // ---------- file evidence (essential req #5) ----------
     public record AttachmentContent(byte[] data, String contentType, String filename) { }
 
     @Transactional
     public BugDto addAttachment(String id, MultipartFile file) {
         Bug bug = require(id);
         User me = currentUser();
-        // Reporters may only attach to their own bugs; developers/admins to any.
+        // Reporter may only attach to their own bug; developers/admins to any.
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
-            throw ApiException.forbidden("You can only attach files to bugs you reported.");
+            throw ApiException.forbidden("You can only add evidence to bugs you reported.");
         }
         var stored = storageService.store(file);
-        bug.getAttachments().add(new Attachment(bug, stored.filename(), stored.storagePath(),
-                stored.contentType(), stored.size()));
-        bug.getActivities().add(new Activity(bug, me, "attachment", "Added evidence: " + stored.filename()));
+        bug.getAttachments().add(new Attachment(bug, stored.filename(),
+                stored.storagePath(), stored.contentType(), stored.size()));
+        // Evidence contributes to the quality score — recompute it.
+        bug.setQuality(qualityService.score(bug));
         bug.setUpdatedAt(Instant.now());
+        bug.getActivities().add(new Activity(bug, me, "attachment",
+                "Added evidence: " + stored.filename()));
         return BugDto.from(bugRepo.save(bug));
     }
 
@@ -455,10 +594,11 @@ public class BugService {
         Bug bug = require(bugId);
         User me = currentUser();
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
-            throw ApiException.forbidden("You can only view attachments on bugs you reported.");
+            throw ApiException.forbidden("You can only view evidence on bugs you reported.");
         }
         Attachment att = bug.getAttachments().stream()
-                .filter(a -> a.getId().equals(attachmentId)).findFirst()
+                .filter(a -> a.getId().equals(attachmentId))
+                .findFirst()
                 .orElseThrow(() -> ApiException.notFound("Attachment not found."));
         return new AttachmentContent(storageService.read(att.getStoragePath()),
                 att.getContentType(), att.getFilename());

@@ -17,7 +17,7 @@ export default function Profile() {
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingSkills, setSavingSkills] = useState(false)
 
-  const isDeveloper = user.role === 'DEVELOPER'
+  const isTech = user.role === 'DEVELOPER' || user.role === 'TESTER'
 
   const saveProfile = async () => {
     if (!name.trim()) { push('Name cannot be empty.', 'bad'); return }
@@ -50,7 +50,10 @@ export default function Profile() {
           <div>
             <b style={{ fontSize: 18 }}>{user.name}</b>
             <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>{user.email}</div>
-            <div style={{ marginTop: 6 }}><RoleTag role={user.role} /></div>
+            <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <RoleTag role={user.role} />
+              {user.specialty && <span className="chip" style={{ fontSize: 11 }}>{user.specialty}</span>}
+            </div>
           </div>
         </div>
       </div>
@@ -79,8 +82,8 @@ export default function Profile() {
         </button>
       </div>
 
-      {/* Skills — developers only */}
-      {isDeveloper && (
+      {/* Skills — developers & testers only */}
+      {isTech && (
         <div className="card">
           <div className="sec-label">Skills</div>
           <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 10 }}>
@@ -90,7 +93,8 @@ export default function Profile() {
             {CATEGORIES.map((c) => {
               const on = skills.includes(c)
               return (
-                <button key={c} onClick={() => toggleSkill(c)} className="chip"
+                <button key={c} onClick={() => toggleSkill(c)}
+                  className="chip"
                   style={{
                     cursor: 'pointer', fontSize: 12,
                     background: on ? 'var(--accent)' : undefined,

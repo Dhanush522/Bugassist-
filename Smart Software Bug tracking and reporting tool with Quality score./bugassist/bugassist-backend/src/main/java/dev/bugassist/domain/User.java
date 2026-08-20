@@ -39,14 +39,23 @@ public class User implements UserDetails {
 
     private String color;
 
-    /** Whether the account's email has been verified via OTP (null = treated as verified, for legacy rows). */
+    /**
+     * Whether the account's email has been verified via OTP. Nullable so the
+     * column can be added to a users table that already has rows — existing
+     * (legacy/seeded) users with null are treated as verified.
+     */
     private Boolean emailVerified;
 
-    /** Optional profile details the user can edit themselves. */
+    /** Short profile bio (editable by the user). */
     @Column(length = 1000)
     private String bio;
+
+    /** Free-text experience / background (editable by the user). */
     @Column(length = 1000)
     private String experience;
+
+    /** For developers/testers: "Frontend" or "Backend". Set via the admin company-ID. */
+    private String specialty;
 
     /** True once the account is blocked (e.g. repeated gibberish reports). */
     private Boolean blocked;
@@ -91,11 +100,14 @@ public class User implements UserDetails {
     public void setColor(String color) { this.color = color; }
     public Boolean getEmailVerified() { return emailVerified; }
     public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+    /** Legacy/seeded users (null) count as verified; only an explicit false blocks. */
     public boolean isEmailVerified() { return !Boolean.FALSE.equals(emailVerified); }
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
     public String getExperience() { return experience; }
     public void setExperience(String experience) { this.experience = experience; }
+    public String getSpecialty() { return specialty; }
+    public void setSpecialty(String specialty) { this.specialty = specialty; }
     public boolean isBlocked() { return Boolean.TRUE.equals(blocked); }
     public void setBlocked(Boolean blocked) { this.blocked = blocked; }
     public int getGibberishStrikes() { return gibberishStrikes == null ? 0 : gibberishStrikes; }

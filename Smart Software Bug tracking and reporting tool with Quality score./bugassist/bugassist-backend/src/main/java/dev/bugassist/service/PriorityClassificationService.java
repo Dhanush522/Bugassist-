@@ -1,6 +1,7 @@
 package dev.bugassist.service;
 
 import dev.bugassist.domain.Bug;
+import dev.bugassist.domain.Frequency;
 import dev.bugassist.domain.Priority;
 import dev.bugassist.domain.Severity;
 import org.springframework.stereotype.Service;
@@ -11,7 +12,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Rule Engine — Priority classification (essential req #12, desirable #4).
+ * Rule Engine 3 — Priority classification (essential req #12, desirable #4).
  * Combines severity, frequency, sensitive category and high-impact keywords
  * into a score, then maps the score to a priority band. Firing reasons are
  * returned so the decision is explainable.
@@ -66,11 +67,13 @@ public class PriorityClassificationService {
     /* ----------------------------------------------------------------------
      * Priority de-inflation (advanced feature).
      *
-     * Reporters self-assess *severity* (their experienced impact), which drives
-     * priority inflation. This method computes a *grounded* priority from signals
-     * the reporter does NOT control (frequency, area sensitivity, impact keywords)
-     * and compares it to what the reporter's severity alone would imply, flagging
-     * over-claims.
+     * Research: reporters self-assess *severity* (their experienced impact),
+     * which drives priority inflation ("when everything is high priority,
+     * nothing is"). Severity and priority are different things — severity is
+     * the reporter's impact, priority is business importance. This method
+     * computes a *grounded* priority from signals the reporter does NOT control
+     * (frequency, area sensitivity, impact keywords) and compares it to what
+     * the reporter's severity alone would imply, flagging over-claims.
      * -------------------------------------------------------------------- */
 
     public record Deinflation(String reporterSeverity, Priority reporterImplied,

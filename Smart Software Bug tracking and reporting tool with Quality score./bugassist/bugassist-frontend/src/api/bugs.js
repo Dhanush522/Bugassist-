@@ -18,11 +18,7 @@ export const bugsApi = {
 
   quality: (id) => client.get(`/bugs/${id}/quality`).then((r) => r.data),
 
-  priority: (id) => client.get(`/bugs/${id}/priority`).then((r) => r.data),
-
-  // --- contrastive duplicate triage ---
-  contrast: (id, otherId) =>
-    client.get(`/bugs/${id}/contrast/${otherId}`).then((r) => r.data),
+  summary: (id) => client.get(`/bugs/${id}/summary`).then((r) => r.data),
 
   updateStatus: (id, status) =>
     client.put(`/bugs/${id}/status`, { status }).then((r) => r.data),
@@ -36,8 +32,17 @@ export const bugsApi = {
   markDuplicate: (id, originalBugId) =>
     client.put(`/bugs/${id}/duplicate`, { originalBugId }).then((r) => r.data),
 
+  // --- contrastive duplicate triage ---
+  contrast: (id, otherId) =>
+    client.get(`/bugs/${id}/contrast/${otherId}`).then((r) => r.data),
+
   markRelated: (id, otherBugId) =>
     client.put(`/bugs/${id}/related`, { otherBugId }).then((r) => r.data),
+
+  setExternalLink: (id, url) =>
+    client.put(`/bugs/${id}/external-link`, { url }).then((r) => r.data),
+
+  exportCsv: () => client.get('/bugs/export.csv', { responseType: 'blob' }).then((r) => r.data),
 
   requestInfo: (id, message) =>
     client.post(`/bugs/${id}/request-info`, { message }).then((r) => r.data),
@@ -48,12 +53,11 @@ export const bugsApi = {
   submitInterview: (id, answers) =>
     client.post(`/bugs/${id}/interview`, { answers }).then((r) => r.data),
 
-  // --- file evidence (screenshots / attachments) ---
-  // Content-Type undefined lets the browser set multipart/form-data + boundary.
+  // --- file evidence ---
   uploadAttachment: (id, file) => {
     const fd = new FormData()
     fd.append('file', file)
-    return client.post(`/bugs/${id}/attachments`, fd, { headers: { 'Content-Type': undefined } }).then((r) => r.data)
+    return client.post(`/bugs/${id}/attachments`, fd).then((r) => r.data)
   },
 
   attachmentBlob: (id, attachmentId) =>
