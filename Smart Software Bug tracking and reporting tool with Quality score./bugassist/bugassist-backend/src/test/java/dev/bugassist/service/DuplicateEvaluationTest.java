@@ -12,18 +12,9 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Dataset-based evaluation of the duplicate-detection engine — the kind of
- * quantitative result neither competitor reports for their shipped system.
- *
- * <p>It loads a labelled set of bug reports (reports sharing a group id are true
- * duplicates), then measures the NLP <strong>TF&ndash;IDF + cosine</strong>
- * similarity against a plain <strong>token-Jaccard</strong> baseline, sweeping
- * the decision threshold and reporting precision / recall / F1. The printed
- * numbers and the TF-IDF-vs-Jaccard comparison drop straight into the
- * evaluation chapter. Point it at a public corpus with
- * {@code -Deval.dataset=/path/to/file.psv}.</p>
- */
+// Loads a labelled set of bug reports (same group id = true duplicate) and compares
+// TF-IDF + cosine similarity against a plain Jaccard baseline, sweeping the threshold
+// and printing precision/recall/F1. Point at a bigger corpus with -Deval.dataset=/path/to/file.psv.
 class DuplicateEvaluationTest {
 
     private final NlpSupport nlp = new NlpSupport();
@@ -62,13 +53,13 @@ class DuplicateEvaluationTest {
                 100.0 * (tfidfBest.f1() - jaccardBest.f1()) / Math.max(1e-9, jaccardBest.f1()));
         System.out.println("===============================================================\n");
 
-        // The NLP method should be at least as good as the naive baseline, and usable.
+        // TF-IDF should be at least as good as the naive baseline, and actually usable
         assertTrue(tfidfBest.f1() >= jaccardBest.f1() - 1e-6,
                 "TF-IDF + cosine should match or beat the Jaccard baseline");
         assertTrue(tfidfBest.f1() >= 0.5, "TF-IDF F1 should be reasonable on the labelled set");
     }
 
-    /** Sweep thresholds and return the operating point with the best F1. */
+    // try a range of thresholds, keep whichever gives the best F1
     private Metric sweep(List<Report> reports, Similarity sim) {
         Metric best = new Metric(0, 0, 0, -1);
         for (double t = 0.05; t <= 0.60; t += 0.025) {

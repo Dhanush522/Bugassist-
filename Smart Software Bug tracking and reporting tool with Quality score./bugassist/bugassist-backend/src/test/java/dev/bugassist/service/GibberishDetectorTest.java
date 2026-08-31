@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies the gibberish detector flags keyboard-mashing but not real reports. */
+// checks the gibberish detector catches keyboard mashing but leaves real reports alone
 class GibberishDetectorTest {
 
     @Test

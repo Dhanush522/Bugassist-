@@ -8,13 +8,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
-/**
- * Sends emails (OTP codes) when SMTP is configured, and otherwise logs them to
- * the console — so the full verification / 2FA flow works out of the box in
- * development with no mail server. Enable real delivery with
- * {@code bugassist.mail.enabled=true} plus the standard {@code spring.mail.*}
- * settings.
- */
+// sends OTP emails when SMTP's configured, otherwise just logs them to console so
+// verification/2FA still works locally with no mail server set up.
 @Service
 public class MailService {
 
@@ -32,12 +27,12 @@ public class MailService {
         this.from = from;
     }
 
-    /** True when we are actually delivering email (so the OTP is NOT echoed to the client). */
+    // true if we're actually sending real emails - used to decide whether to echo the OTP back
     public boolean isRealDelivery() {
         return enabled && mailSenderProvider.getIfAvailable() != null;
     }
 
-    /** Send, or log in dev mode. Never throws — a mail failure must not break auth. */
+    // sends the email, or just logs it in dev - never throws since auth shouldn't break over this
     public void send(String to, String subject, String body) {
         if (isRealDelivery()) {
             try {

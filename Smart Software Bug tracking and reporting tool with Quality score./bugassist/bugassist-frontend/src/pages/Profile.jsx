@@ -43,7 +43,7 @@ export default function Profile() {
 
   return (
     <div style={{ maxWidth: 720, display: 'grid', gap: 18 }}>
-      {/* Identity header */}
+      {/* avatar + name/email/role, read-only */}
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Avatar user={user} size={56} />
@@ -58,7 +58,7 @@ export default function Profile() {
         </div>
       </div>
 
-      {/* Editable profile */}
+      {/* name/bio/experience form, saved separately from skills below */}
       <div className="card">
         <div className="sec-label">Your details</div>
         <div className="field">
@@ -82,7 +82,7 @@ export default function Profile() {
         </button>
       </div>
 
-      {/* Skills — developers & testers only */}
+      {/* only devs/testers pick skills, reporters don't need this */}
       {isTech && (
         <div className="card">
           <div className="sec-label">Skills</div>

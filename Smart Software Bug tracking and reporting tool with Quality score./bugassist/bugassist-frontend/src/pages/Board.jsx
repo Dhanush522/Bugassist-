@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext'
 import BugDetail from '../components/BugDetail'
 import { Avatar, PriorityPill, Spinner, STATUS_LABEL } from '../components/ui'
 
+// left-to-right column order on the board
 const COLUMNS = ['NEW', 'TRIAGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']
 
 export default function Board() {
@@ -23,7 +24,7 @@ export default function Board() {
     setDragId(null)
     if (!id) return
     const bug = bugs.find((b) => b.id === id)
-    if (!bug || bug.status === status) return
+    if (!bug || bug.status === status) return   // dropped back in the same column, nothing to do
     try {
       await bugsApi.updateStatus(id, status)
       push(`Moved to ${STATUS_LABEL[status]}`, 'info')

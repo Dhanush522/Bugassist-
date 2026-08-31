@@ -1,16 +1,8 @@
 package dev.bugassist.service;
 
-/**
- * Detects placeholder / keyboard-mashed ("gibberish") text so the system can
- * reject reports a developer could never act on — e.g. "dhfjdhgjdhjgdg". A plain
- * completeness score is blind to this (the field is non-empty, so it passes),
- * which is exactly the gap hr200's report lists as unfinished future work.
- *
- * <p>Method: a character-level readability heuristic (no dictionary needed).
- * A word is "readable" only if it has a plausible vowel ratio and no long
- * consonant run; the text's <em>coherence</em> is the fraction of readable
- * words. Deterministic and explainable.</p>
- */
+// Catches keyboard-mashed placeholder text (e.g. "dhfjdhgjdhjgdg") that a plain
+// non-empty check would let through. Uses a per-word vowel-ratio / consonant-run
+// heuristic instead of a dictionary lookup.
 public final class GibberishDetector {
 
     private GibberishDetector() { }
@@ -52,10 +44,7 @@ public final class GibberishDetector {
         return vr >= 0.15 && vr <= 0.85;               // implausible vowel ratio -> gibberish
     }
 
-    /**
-     * True when the text has enough words to judge AND most of them are
-     * unreadable. Conservative (needs &ge; 3 words) to avoid false positives.
-     */
+    // true if there's enough text to judge (3+ words) and most of it reads as junk
     public static boolean looksGibberish(String text, double threshold) {
         return wordCount(text) >= 3 && coherence(text) < threshold;
     }

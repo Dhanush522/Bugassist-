@@ -6,6 +6,7 @@ import dev.bugassist.service.PriorityClassificationService;
 import dev.bugassist.service.QualityScoreService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -14,17 +15,18 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Seeds demo data on first run so the API is immediately usable and the
- * evaluation examples from the report are present. Controlled by
- * bugassist.seed.enabled (default true) and skipped if users already exist.
- */
+// seeds some demo data on first run so the api isn't empty - toggle with
+// bugassist.seed.enabled, skipped automatically if users already exist.
+// Only ever runs under the "h2" demo profile - a real (postgres/prod) start never
+// gets the known demo admin, so an empty prod DB can't hand out admin@bugassist.dev.
 @Component
+@Profile("h2")
 public class DataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepo;
     private final ProjectRepository projectRepo;
     private final BugRepository bugRepo;
+    private final ProjectMembershipRepository membershipRepo;
     private final PasswordEncoder encoder;
     private final QualityScoreService qualityService;
     private final PriorityClassificationService priorityService;
@@ -33,11 +35,13 @@ public class DataSeeder implements CommandLineRunner {
     private boolean seedEnabled;
 
     public DataSeeder(UserRepository userRepo, ProjectRepository projectRepo, BugRepository bugRepo,
+                      ProjectMembershipRepository membershipRepo,
                       PasswordEncoder encoder, QualityScoreService qualityService,
                       PriorityClassificationService priorityService) {
         this.userRepo = userRepo;
         this.projectRepo = projectRepo;
         this.bugRepo = bugRepo;
+        this.membershipRepo = membershipRepo;
         this.encoder = encoder;
         this.qualityService = qualityService;
         this.priorityService = priorityService;
@@ -117,6 +121,28 @@ public class DataSeeder implements CommandLineRunner {
                 "1. Edit a report\n2. Double-click Save quickly",
                 "One record saved.", "Two identical records created.",
                 "Firefox", "Desktop", "Database", Severity.MAJOR, Frequency.SOMETIMES, null, BugStatus.CLOSED, daysAgo(20)));
+
+        // ----- project memberships (so role-scoping works out of the box) -----
+        // every non-admin reporter/assignee from the seeded bugs becomes a member
+        // of the project(s) they touched - admin doesn't need membership, sees everything
+        seedMemberships();
+    }
+
+    // gives demo reporters/developers membership on the projects their seeded bugs touch
+    private void seedMemberships() {
+        Set<String> linked = new java.util.HashSet<>();
+        for (Bug b : bugRepo.findAll()) {
+            link(b.getReporter(), b.getProject(), linked);
+            link(b.getAssignee(), b.getProject(), linked);
+        }
+    }
+
+    private void link(User u, Project p, Set<String> linked) {
+        if (u == null || p == null || u.getRole() == Role.ADMIN) return;
+        if (linked.add(u.getId() + "|" + p.getId())
+                && !membershipRepo.existsByUserAndProject(u, p)) {
+            membershipRepo.save(new ProjectMembership(u, p));
+        }
     }
 
     private User user(String name, String email, String pass, Role role, Set<String> skills, String color) {

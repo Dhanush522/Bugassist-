@@ -8,7 +8,7 @@ import java.util.List;
 
 public class BugDtos {
 
-    /** Payload to create a bug. Enum fields are optional strings mapped leniently. */
+    // payload for creating a bug - enum fields just come in as strings, mapped loosely
     public record CreateBugRequest(
             @NotBlank String projectId,
             String title,
@@ -22,10 +22,9 @@ public class BugDtos {
             String severity,
             String frequency,
             String logs,
-            /** Reporter mode for the adaptive form: "GENERAL" or "TECHNICAL" (default). */
+            // "GENERAL" or "TECHNICAL" (default) form mode
             String reportMode,
-            /** When true, submission proceeds even if required fields are missing is NOT allowed;
-             *  this flag only bypasses the recommended-field prompts. */
+            // true = skip the recommended-fields nudge; required fields still block submission
             boolean acknowledgeRecommended) { }
 
     public record CommentRequest(@NotBlank String text) { }
@@ -66,7 +65,7 @@ public class BugDtos {
         }
     }
 
-    /** Full bug view. */
+    // full bug view sent to the frontend
     public record BugDto(
             String id, String reference, String projectId, String projectKey,
             UserDto reporter, UserDto assignee,
@@ -96,10 +95,10 @@ public class BugDtos {
         }
     }
 
-    /** Quality breakdown line. */
+    // one row of the quality score breakdown
     public record QualityRuleDto(String key, String label, int points, boolean passed) { }
 
-    public record QualityDto(int score, String grade, int earned, int max, List<QualityRuleDto> rules) { }
+    public record QualityDto(int score, String grade, int earned, int max, String ruleset, List<QualityRuleDto> rules) { }
 
     public record FieldDto(String key, String label) { }
 
@@ -118,23 +117,23 @@ public class BugDtos {
     public record DeveloperSuggestionDto(UserDto developer, int score, long openLoad,
                                          List<String> reasons, boolean skillMatch, int confidence) { }
 
-    /** Priority de-inflation: reporter's severity vs grounded priority. */
+    // compares what severity the reporter picked vs the priority we actually assigned
     public record DeinflationDto(String reporterSeverity, String reporterImplied,
                                  String groundedPriority, boolean inflated, String note) { }
 
-    /** Anti-bounce routing recommendation. */
+    // where this bug should probably get routed
     public record RoutingDto(boolean routeToTriage, String reason) { }
 
-    /** One structured-field comparison line in the contrastive view. */
+    // one field comparison row for the duplicate-comparison view
     public record FieldDiffDto(String label, String valueThis, String valueOther, boolean same) { }
 
-    /** Contrastive duplicate analysis of this bug against one other report. */
+    // compares this bug against one other candidate duplicate
     public record ContrastiveDto(BugSummaryDto other, int similarity,
                                  List<String> whySame, List<String> whyDifferent,
                                  List<FieldDiffDto> fields,
                                  String recommendation, String recommendationReason, int confidence) { }
 
-    /** Combined triage panel for a bug. */
+    // all the triage info for one bug, bundled together
     public record TriageDto(PriorityDto priority,
                             DeinflationDto deinflation,
                             List<DeveloperSuggestionDto> suggestions,
@@ -149,10 +148,10 @@ public class BugDtos {
 
     public record InterviewResultDto(int qualityBefore, int qualityAfter, BugDto bug) { }
 
-    /** Grounded summary of a report + discussion. aiGenerated=false means the rule-based fallback. */
+    // summary of the report + comments - aiGenerated=false means it fell back to the rule-based version
     public record SummaryDto(String summary, boolean aiGenerated) { }
 
-    /** Response after attempting to create a bug when required fields are missing. */
+    // sent back when a bug submission is missing required fields
     public record MissingInfoResponse(List<FieldDto> missingRequired,
                                       List<FieldDto> missingRecommended) { }
 }

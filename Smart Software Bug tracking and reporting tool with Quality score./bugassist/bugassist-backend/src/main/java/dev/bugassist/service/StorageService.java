@@ -12,12 +12,9 @@ import java.nio.file.Paths;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Local disk storage for screenshot / file evidence (essential req #5).
- * Files are written under {@code bugassist.storage.dir} with an opaque UUID
- * name so a user cannot overwrite another's file or guess a path. Only a
- * safe set of content types is accepted.
- */
+// Saves screenshot/file evidence to local disk under bugassist.storage.dir, renamed
+// to a random UUID so nobody can overwrite someone else's file or guess a path.
+// Only a whitelisted set of content types gets through.
 @Service
 public class StorageService {
 
@@ -25,7 +22,7 @@ public class StorageService {
         "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp",
         "application/pdf", "text/plain", "application/json", "application/zip");
 
-    private static final long MAX_BYTES = 5L * 1024 * 1024;   // mirrors multipart config
+    private static final long MAX_BYTES = 5L * 1024 * 1024;   // keep this in sync with multipart config
 
     private final Path root;
 
@@ -72,7 +69,7 @@ public class StorageService {
 
     private static String sanitize(String name) {
         if (name == null || name.isBlank()) return "file";
-        String base = Paths.get(name).getFileName().toString();      // strip any directory
+        String base = Paths.get(name).getFileName().toString();      // drop any directory part
         return base.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 }

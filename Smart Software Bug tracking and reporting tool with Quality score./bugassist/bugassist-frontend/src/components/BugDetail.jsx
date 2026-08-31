@@ -20,19 +20,27 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
   const [comment, setComment] = useState('')
   const [summary, setSummary] = useState(null)
   const [summarising, setSummarising] = useState(false)
+  const [qualityInfo, setQualityInfo] = useState(null)
 
-  const canManage = user.role === 'ADMIN' || user.role === 'DEVELOPER'
-  const isAdmin = user.role === 'ADMIN'
+  // split so the ui never shows a control the backend would 403 on
+  const isManager = user.role === 'ADMIN' || user.role === 'PROJECT_MANAGER'  // can assign devs
+  const isDev = user.role === 'DEVELOPER' || user.role === 'ADMIN'            // status/comment/related/request-info/external-link
+  const isAdmin = user.role === 'ADMIN'                                       // can mark duplicate
+  const canManage = isManager || isDev                                       // sees the triage panel at all
 
   const load = () => bugsApi.get(bugId).then(setBug).catch((e) => { push(apiError(e), 'bad'); onClose() })
 
   useEffect(() => { load() }, [bugId])
+  useEffect(() => { bugsApi.quality(bugId).then(setQualityInfo).catch(() => {}) }, [bugId])
   useEffect(() => {
+    // only fetch triage data when the tab is opened and we don't already have it
+    // (refresh() sets triage back to null so this re-runs after an update)
+    // on failure we still set triage to something non-null so we don't loop retrying forever
     if (tab === 'triage' && canManage && !triage) {
-      bugsApi.triage(bugId).then(setTriage).catch((e) => push(apiError(e), 'bad'))
-      if (isAdmin) usersApi.developers().then(setDevelopers).catch(() => {})
+      bugsApi.triage(bugId).then(setTriage).catch((e) => { setTriage({ failed: true }); push(apiError(e), 'bad') })
+      if (isManager) usersApi.developers().then(setDevelopers).catch(() => {})
     }
-  }, [tab])
+  }, [tab, triage, bugId])
 
   const refresh = () => { load(); setTriage(null); onChanged && onChanged() }
 
@@ -94,15 +102,14 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
     return <Modal title="Loading…" onClose={onClose}><Spinner /></Modal>
   }
 
-  const foot = user.role === 'reporter' || user.role === 'REPORTER'
-    ? <button className="btn" onClick={onClose}>Close</button>
-    : (
-      <>
-        <button className="btn" onClick={onClose}>Close</button>
-        {bug.status !== 'RESOLVED' && <button className="btn" onClick={() => setStatus('RESOLVED')}><Icon name="check" size={14} />Mark resolved</button>}
-        {bug.status !== 'IN_PROGRESS' && bug.status !== 'RESOLVED' && <button className="btn pri" onClick={() => setStatus('IN_PROGRESS')}>Start work</button>}
-      </>
-    )
+  // only devs/admins can flip status, so pm and reporter just get Close
+  const foot = (
+    <>
+      <button className="btn" onClick={onClose}>Close</button>
+      {isDev && bug.status !== 'RESOLVED' && <button className="btn" onClick={() => setStatus('RESOLVED')}><Icon name="check" size={14} />Mark resolved</button>}
+      {isDev && bug.status !== 'IN_PROGRESS' && bug.status !== 'RESOLVED' && <button className="btn pri" onClick={() => setStatus('IN_PROGRESS')}>Start work</button>}
+    </>
+  )
 
   return (
     <Modal wide title={`${bug.reference} · ${bug.title}`} icon="bug" onClose={onClose} foot={foot}>
@@ -185,7 +192,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
             <MetaRow k="Frequency" v={cap(bug.frequency) || '—'} />
             <MetaRow k="Assignee" v={bug.assignee ? bug.assignee.name : 'Unassigned'} />
             <MetaRow k="Updated" v={fmtDate(bug.updatedAt)} />
-            {canManage && (
+            {isDev && (
               <button className="btn sm" style={{ width: '100%', marginTop: 8, justifyContent: 'center' }} onClick={linkExternal}>
                 <Icon name="link" size={13} />{bug.externalUrl ? 'Edit tracker link' : 'Link GitHub/GitLab'}
               </button>
@@ -194,6 +201,11 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <QualityRing score={bug.quality} />
               <div style={{ fontSize: 12, fontWeight: 700, color: gradeColor(bug.quality) }}>{grade(bug.quality)} quality</div>
+              {qualityInfo?.ruleset && (
+                <span className="chip" title="Rule set matched to the reporter type: general users are judged on the essentials, technical users on the full diagnostic checklist.">
+                  {qualityInfo.ruleset === 'GENERAL' ? 'General-user rules' : 'Technical-user rules'}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -203,7 +215,13 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
         <div>
           {!canManage && <div style={{ color: 'var(--faint)', fontSize: 13 }}>Triage tools are available to developers and admins.</div>}
           {canManage && !triage && <Spinner />}
-          {canManage && triage && (
+          {canManage && triage?.failed && (
+            <div style={{ fontSize: 13, color: 'var(--faint)' }}>
+              Couldn't load the triage panel.
+              <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setTriage(null)}>Retry</button>
+            </div>
+          )}
+          {canManage && triage && !triage.failed && (
             <>
               <div className="card" style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -225,6 +243,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                 )}
               </div>
 
+              {isManager && (
               <div className="card" style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <b style={{ fontSize: 14 }}>Suggested developers</b>
@@ -248,10 +267,13 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                       <div style={{ fontSize: 11, color: 'var(--faint)' }}>{s.reasons.join(' · ')} · {s.confidence}% confidence</div>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--accent)', width: 34, textAlign: 'right' }}>{s.score}</div>
-                    {isAdmin && <button className="btn sm" onClick={() => assign(s.developer.id)}>Assign</button>}
+                    {isManager && (bug.assignee?.id === s.developer.id
+                      ? <span className="chip" style={{ fontSize: 11, color: 'var(--ok)', borderColor: 'var(--ok)' }}>Assigned</span>
+                      : <button className="btn sm" onClick={() => assign(s.developer.id)}>Assign</button>)}
                   </div>
                 ))}
               </div>
+              )}
 
               <div className="card">
                 <b style={{ fontSize: 14 }}>Contrastive duplicate triage</b>
@@ -290,7 +312,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                       <span className={'rec-badge rec-' + c.recommendation.toLowerCase()}>{RECO_LABEL[c.recommendation] || c.recommendation}</span>
                       <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{c.recommendationReason} <b style={{ color: 'var(--ink)' }}>({c.confidence}% confidence)</b></span>
                     </div>
-                    {canManage && bug.status !== 'DUPLICATE' && (
+                    {isDev && bug.status !== 'DUPLICATE' && (
                       <div className="rec-actions">
                         {isAdmin && <button className="btn sm" onClick={() => markDuplicate(c.other.id)}>Mark as duplicate</button>}
                         <button className="btn sm" onClick={() => markRelated(c.other.id)}>Link as related</button>
@@ -303,13 +325,15 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
 
               <div className="divider" />
               <div className="row">
-                <div className="field">
-                  <label>Update status</label>
-                  <select className="sel" value={bug.status} onChange={(e) => setStatus(e.target.value)}>
-                    {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                  </select>
-                </div>
-                {isAdmin && (
+                {isDev && (
+                  <div className="field">
+                    <label>Update status</label>
+                    <select className="sel" value={bug.status} onChange={(e) => setStatus(e.target.value)}>
+                      {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </select>
+                  </div>
+                )}
+                {isManager && (
                   <div className="field">
                     <label>Assign to developer</label>
                     <select className="sel" value={bug.assignee?.id || ''} onChange={(e) => assign(e.target.value)}>
@@ -336,7 +360,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
               </div>
             </div>
           ))}
-          {canManage ? (
+          {isDev ? (
             <div style={{ marginTop: 14, display: 'flex', gap: 9 }}>
               <input className="inp" placeholder="Add a comment…" value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -356,7 +380,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
   )
 }
 
-// Infers an icon + accent colour from the activity text so the timeline reads at a glance.
+// picks an icon/colour for a timeline entry based on keywords in the activity text
 function activityStyle(text) {
   const t = (text || '').toLowerCase()
   if (t.includes('report') || t.includes('created') || t.includes('submitted')) return { icon: 'plus', color: 'var(--ok)' }
@@ -389,7 +413,7 @@ function ActivityTimeline({ bug }) {
   const acts = [...(bug.activities || [])].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   if (acts.length === 0) return <div style={{ color: 'var(--faint)', fontSize: 13 }}>No activity recorded yet.</div>
 
-  // Group by calendar day (newest first).
+  // bucket activities into day groups, newest day first
   const groups = []
   for (const a of acts) {
     const k = dayKey(a.createdAt)
@@ -407,7 +431,7 @@ function ActivityTimeline({ bug }) {
         <div key={g.k} style={{ marginBottom: 18 }}>
           <div className="sec-label" style={{ marginBottom: 10 }}>{g.k}</div>
           <div style={{ position: 'relative', paddingLeft: 26 }}>
-            {/* vertical rail */}
+            {/* the vertical line connecting timeline dots */}
             <div style={{ position: 'absolute', left: 11, top: 4, bottom: 4, width: 2, background: 'var(--line)' }} />
             {g.items.map((a) => {
               const st = activityStyle(a.text)

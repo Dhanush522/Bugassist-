@@ -24,8 +24,8 @@ export function Modal({ title, icon, onClose, children, foot, wide }) {
   )
 }
 
-// Bug Report Help chatbox (desirable requirement #1). Guides users on writing
-// a better report; never edits their submission.
+// Floating chat widget that helps people write better bug reports.
+// Only gives advice - it never touches the actual report fields.
 const CHAT_KB = {
   'How do I write good steps to reproduce?':
     'List each action on its own numbered line, starting from a clean state. Example:\n1. Login as a standard user\n2. Open the Orders page\n3. Click "Export"\n4. Observe the error. Anyone should be able to follow them without guessing.',
@@ -53,18 +53,18 @@ export function ChatHelper() {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
   }, [log, open])
 
-  // Quick-reply: instant, from the local knowledge base.
+  // clicking a suggested question just pulls the canned answer, no API call
   const ask = (q) => {
     setLog((l) => [...l, { from: 'me', text: q }])
     setTimeout(() => setLog((l) => [...l, { from: 'bot', text: CHAT_KB[q] }]), 220)
   }
 
-  // Free-text: answered by the backend assistant (Ollama when enabled, else rules).
+  // typed questions go to the backend - it'll use Ollama if it's running, otherwise falls back to the rule-based answers
   const send = async () => {
     const q = input.trim()
     if (!q || busy) return
     setInput('')
-    setShowQuick(false)   // collapse suggestions once the conversation starts
+    setShowQuick(false)   // hide the quick questions once they've started typing
     setLog((l) => [...l, { from: 'me', text: q }])
     setBusy(true)
     try {

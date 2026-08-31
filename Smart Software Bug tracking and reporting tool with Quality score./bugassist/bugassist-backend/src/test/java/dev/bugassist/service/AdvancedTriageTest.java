@@ -8,11 +8,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Unit tests for the new NLP / advanced-triage engines. Like {@link RuleEngineTest}
- * these run without Spring or a database, exercising the pure logic directly — so
- * the results are reproducible and citable in the evaluation chapter.
- */
+// Tests for the newer NLP/advanced-triage engines. Same as RuleEngineTest, no Spring or DB needed.
 class AdvancedTriageTest {
 
     private final NlpSupport nlp = new NlpSupport();

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { bugsApi } from '../api/bugs'
 import { projectsApi } from '../api/projects'
@@ -17,7 +17,7 @@ const BLANK = {
 const REQUIRED_TECH = ['title', 'description', 'steps', 'expected', 'actual', 'category']
 const REQUIRED_GEN = ['title', 'description', 'category']
 
-// Debounce helper for live preview calls.
+// waits for typing to pause before updating — stops us hammering the quality/duplicate endpoints on every keystroke
 function useDebounced(value, delay = 450) {
   const [v, setV] = useState(value)
   useEffect(() => {
@@ -35,12 +35,12 @@ export default function ReportForm() {
   const [f, setF] = useState(BLANK)
   const [touched, setTouched] = useState({})
   const [missing, setMissing] = useState(null)
-  const [quality, setQuality] = useState({ score: 0, grade: 'Poor', earned: 0, max: 100, rules: [] })
+  const [quality, setQuality] = useState({ score: 0, grade: 'Poor', earned: 0, max: 100, ruleset: 'TECHNICAL', rules: [] })
   const [dups, setDups] = useState([])
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState([])
-  const [interview, setInterview] = useState(null)  // { bug, category, questions, answers }
-  const [guided, setGuided] = useState(false)       // AI guided-report modal (general users)
+  const [interview, setInterview] = useState(null)  // holds bug, category, questions and answers for the follow-up modal
+  const [guided, setGuided] = useState(false)       // toggles the chat-style guided form for non-technical reporters
 
   const tech = mode === 'TECHNICAL'
   const REQUIRED = tech ? REQUIRED_TECH : REQUIRED_GEN
@@ -55,17 +55,27 @@ export default function ReportForm() {
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }))
   const mark = (k) => setTouched((t) => ({ ...t, [k]: true }))
 
-  // Live quality + duplicate preview (debounced, from the backend rule engines).
+  // build one object-url per selected file and revoke them when the selection changes / on unmount,
+  // so the old inline URL.createObjectURL-in-render leak is gone
+  const previews = useMemo(
+    () => files.map((file) => ({ name: file.name, type: file.type, url: URL.createObjectURL(file) })),
+    [files]
+  )
+  useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews])
+
+  // updates the quality checklist and duplicate list as the user types, without spamming the backend
   const debounced = useDebounced(f, 500)
   useEffect(() => {
     if (!debounced.projectId) return
-    bugsApi.previewQuality(debounced).then(setQuality).catch(() => {})
+    // reportMode has to go along with the preview call so the checklist matches whichever
+    // rule set (GENERAL/TECHNICAL) the bug will actually be scored against on submit
+    bugsApi.previewQuality({ ...debounced, reportMode: mode }).then(setQuality).catch(() => {})
     if ((debounced.title || '').length > 5 || (debounced.description || '').length > 20) {
       bugsApi.previewDuplicates(debounced).then(setDups).catch(() => {})
     } else {
       setDups([])
     }
-  }, [debounced])
+  }, [debounced, mode])
 
   const localMissing = REQUIRED.filter((k) => !(f[k] || '').toString().trim())
   const err = (k) => touched[k] && localMissing.includes(k)
@@ -83,15 +93,15 @@ export default function ReportForm() {
     setBusy(true)
     try {
       const bug = await bugsApi.create({ ...f, reportMode: mode })
-      // Upload any selected evidence to the new bug (re-scores quality).
+      // attachments go up one at a time after the bug exists — each upload bumps the quality score
       let created = bug
       for (const file of files) {
         try { created = await bugsApi.uploadAttachment(bug.id, file) }
         catch (e) { push(`Could not upload ${file.name}: ${apiError(e)}`, 'bad') }
       }
-      // Adaptive reproducibility interview: ask category-specific follow-ups.
+      // ask a few category-specific follow-up questions if the backend has any for this bug
       let questions = []
-      try { questions = (await bugsApi.interview(bug.id)).questions || [] } catch { /* non-blocking */ }
+      try { questions = (await bugsApi.interview(bug.id)).questions || [] } catch { /* fine if this fails, the bug is already saved */ }
       if (questions.length) {
         setInterview({ bug: created, category: questions[0].category, questions, answers: {} })
       } else {
@@ -118,7 +128,7 @@ export default function ReportForm() {
           Fields marked <span style={{ color: 'var(--rose)' }}>*</span> are required.
         </p>
 
-        {/* Reporter-adaptive form: general public vs technical users */}
+        {/* switches which fields are required below depending on general vs technical mode */}
         <div className="field">
           <label>Who is reporting?</label>
           <div className="seg" style={{ maxWidth: 360 }}>
@@ -270,17 +280,17 @@ export default function ReportForm() {
           </div>
           {files.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-              {files.map((f, i) => (
+              {previews.map((p, i) => (
                 <div key={i} style={{ position: 'relative', width: 72 }}>
-                  {f.type.startsWith('image/') ? (
-                    <img src={URL.createObjectURL(f)} alt={f.name}
+                  {p.type.startsWith('image/') ? (
+                    <img src={p.url} alt={p.name}
                       style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} />
                   ) : (
                     <div style={{ width: 72, height: 72, borderRadius: 8, border: '1px solid var(--line)', display: 'grid', placeItems: 'center', background: 'var(--panel2)', fontSize: 10, color: 'var(--faint)', textAlign: 'center', padding: 4, overflow: 'hidden' }}>
-                      {f.name.split('.').pop().toUpperCase()}
+                      {p.name.split('.').pop().toUpperCase()}
                     </div>
                   )}
-                  <div style={{ fontSize: 10, color: 'var(--faint)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</div>
+                  <div style={{ fontSize: 10, color: 'var(--faint)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
                   <button type="button" onClick={() => setFiles((fs) => fs.filter((_, k) => k !== i))}
                     style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', background: 'var(--bad)', color: '#fff', fontSize: 12, lineHeight: 1, display: 'grid', placeItems: 'center' }} title="Remove">×</button>
                 </div>
@@ -298,7 +308,7 @@ export default function ReportForm() {
         </div>
       </div>
 
-      {/* live sidebar */}
+      {/* sticky sidebar — quality score updates as the form changes above */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 90 }}>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -308,6 +318,11 @@ export default function ReportForm() {
               <div style={{ fontSize: 18, fontWeight: 800, color: gradeColor(quality.score) }}>{quality.grade}</div>
               <div style={{ fontSize: 11, color: 'var(--faint)' }}>{quality.earned}/{quality.max} points</div>
             </div>
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <span className="chip" title="Reports are scored with a rule set matched to the reporter type — general users are judged on the essentials, technical users on the full diagnostic checklist.">
+              {rulesetLabel(quality.ruleset)}
+            </span>
           </div>
           <div className="divider" />
           <div className="sec-label">Checklist</div>
@@ -322,6 +337,15 @@ export default function ReportForm() {
               </div>
             ))}
           </div>
+          {/* the live preview is text-only, so let them know the picked files still count once submitted */}
+          {files.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--faint)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+              <span style={{ color: 'var(--teal)', display: 'grid', placeItems: 'center', width: 14, flexShrink: 0, marginTop: 1 }}>
+                <Icon name="spark" size={12} />
+              </span>
+              <span>{files.length} file(s) selected — evidence will be scored after you submit.</span>
+            </div>
+          )}
         </div>
         <div className="card">
           <div className="reason" style={{ marginTop: 0 }}>
@@ -393,7 +417,7 @@ export default function ReportForm() {
   )
 }
 
-/** Post-submission adaptive interview: category-aware follow-up questions. */
+// shown right after submit if the backend came back with follow-up questions for this category
 function InterviewModal({ data, onDone }) {
   const { push } = useToast()
   const [answers, setAnswers] = useState({})
@@ -436,9 +460,9 @@ function InterviewModal({ data, onDone }) {
   )
 }
 
-/** AI guided report: interviews a general user and drafts the report for confirmation. */
+// chat-style flow for general users — asks questions and drafts the form fields from the answers
 function GuidedReportModal({ onClose, onDraft }) {
-  const [msgs, setMsgs] = useState([])       // { role: 'assistant'|'user', content }
+  const [msgs, setMsgs] = useState([])       // list of { role, content } chat messages, oldest first
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [aiOff, setAiOff] = useState(false)
@@ -456,7 +480,7 @@ function GuidedReportModal({ onClose, onDraft }) {
     } finally { setBusy(false) }
   }
 
-  useEffect(() => { turn([]) }, [])   // kick off with the first question
+  useEffect(() => { turn([]) }, [])   // ask the assistant's opening question as soon as the modal mounts
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight }, [msgs, busy])
 
   const send = () => {
@@ -515,9 +539,10 @@ function recommendedMissing(f, tech) {
   return out
 }
 function gradeColor(s) { return s >= 85 ? 'var(--ok)' : s >= 65 ? 'var(--teal)' : s >= 45 ? 'var(--warn)' : 'var(--bad)' }
+function rulesetLabel(rs) { return rs === 'GENERAL' ? 'General-user rules' : 'Technical-user rules' }
 function cap(s) { return (s || '').charAt(0) + (s || '').slice(1).toLowerCase() }
 
-// Client-side mirror of the backend gibberish check for a live warning.
+// same gibberish heuristic as the backend, duplicated here so the warning shows up instantly while typing
 function readableWord(w) {
   const v = (w.match(/[aeiou]/g) || []).length
   if (v === 0) return false

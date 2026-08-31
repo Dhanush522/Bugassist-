@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/** Activity history for important actions (desirable req #2). */
+// history log for stuff happening on a bug
 @Entity
 @Table(name = "activities")
 public class Activity {

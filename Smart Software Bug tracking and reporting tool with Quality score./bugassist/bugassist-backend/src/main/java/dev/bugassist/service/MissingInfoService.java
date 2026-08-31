@@ -7,11 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-/**
- * Supports the pre-submission missing-information check (essential req #6).
- * Required fields block submission; recommended fields are surfaced as
- * non-blocking prompts.
- */
+// Checks a report for missing fields before submit - required ones block, recommended
+// ones just show as a soft prompt.
 @Service
 public class MissingInfoService {
 
@@ -25,13 +22,8 @@ public class MissingInfoService {
         return "GENERAL".equalsIgnoreCase(bug.getReportMode());
     }
 
-    /**
-     * Technical reporters must supply the full structured detail. General
-     * (public) reporters are only blocked on the essentials — per the brief,
-     * the public "may miss information crucial to recreate the bug", so instead
-     * of blocking them, the adaptive interview chases the deeper detail after
-     * submission.
-     */
+    // technical reporters need the full structured detail; general users only get
+    // blocked on the essentials - the interview chases the rest after submit
     private final List<Check> requiredTechnical = List.of(
         new Check("title",       "Title",               b -> filled(b.getTitle())),
         new Check("description", "Description",          b -> filled(b.getDescription())),

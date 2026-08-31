@@ -7,27 +7,16 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * Optional, guarded Spring AI layer.
- *
- * <p><strong>Hybrid, rule-first design.</strong> Every triage <em>decision</em>
- * (priority, duplicates, which interview topics to ask) is made by the
- * deterministic rule/NLP engines. Spring AI is used only to <em>re-phrase</em>
- * already-chosen text more naturally. This means:</p>
- * <ul>
- *   <li>The AI can never invent a decision or a hallucinated question — the
- *       topics are fixed by {@link InterviewService}.</li>
- *   <li>It is <strong>free</strong>: it targets a local <a
- *       href="https://ollama.com">Ollama</a> model (e.g. llama3.2), so there is
- *       no API key and no cost.</li>
- *   <li>It is <strong>fully optional</strong>: disabled by default
- *       ({@code bugassist.ai.enabled=false}) and, even when enabled, any error
- *       or a missing/stopped Ollama simply falls back to the grounded template.
- *       The application always runs.</li>
- * </ul>
- */
+// Optional Spring AI wrapper - rules/NLP still make every actual decision (priority,
+// duplicates, interview topics), this just rewords already-chosen text more naturally.
+// Talks to a local Ollama model so it's free, off by default, and always has a fallback
+// if Ollama isn't running.
 @Service
 public class AiTextService {
+
+    // hard cap on how much user text we ever forward to the model, so one caller can't
+    // run up cost/latency by pasting a huge blob - anything longer is truncated
+    private static final int MAX_INPUT_CHARS = 4000;
 
     private final ObjectProvider<ChatModel> chatModelProvider;
     private final boolean enabled;
@@ -42,7 +31,7 @@ public class AiTextService {
         return enabled && chatModelProvider.getIfAvailable() != null;
     }
 
-    /** Low-level completion with a guaranteed fallback. Never throws. */
+    // calls the model, always returns something - never throws
     private String complete(String prompt, String fallback) {
         if (!enabled) return fallback;
         try {
@@ -51,11 +40,11 @@ public class AiTextService {
             String out = model.call(prompt);
             return (out == null || out.isBlank()) ? fallback : out.trim();
         } catch (Exception e) {
-            return fallback;   // Ollama not running / any error -> grounded fallback
+            return fallback;   // Ollama down or errored, just use the fallback text
         }
     }
 
-    /** Raw completion, or null when AI is off/unavailable (the caller decides the fallback). */
+    // returns null instead of a fallback when AI's off - lets the caller pick what to show
     public String rawOrNull(String prompt) {
         if (!isEnabled()) return null;
         try {
@@ -68,12 +57,8 @@ public class AiTextService {
         }
     }
 
-    /**
-     * Re-phrase a list of curated interview questions in a warmer, plain-English
-     * voice, preserving one question per line and the original meaning. Returns
-     * the originals unchanged if AI is off/unavailable or the output doesn't line
-     * up — so the reporter always sees exactly {@code questions.size()} items.
-     */
+    // rewords the interview questions to sound friendlier, one per line - if AI is off
+    // or the count doesn't match up after rewording, just returns the originals
     public List<String> naturaliseQuestions(String category, List<String> questions) {
         if (!isEnabled() || questions.isEmpty()) return questions;
         String numbered = String.join("\n",
@@ -92,15 +77,11 @@ public class AiTextService {
                 .map(l -> l.replaceFirst("^\\s*\\d+[.)]\\s*", "").trim())
                 .filter(l -> !l.isEmpty())
                 .toList();
-        return lines.size() == questions.size() ? lines : questions;   // strict 1:1 or fall back
+        return lines.size() == questions.size() ? lines : questions;   // counts must match or bail
     }
 
-    /**
-     * Summarise a bug report + its discussion in a few factual sentences, grounded
-     * ONLY in the supplied content. Returns {@code fallback} (a rule-based
-     * extractive summary) when AI is off/unavailable — so summarisation works with
-     * or without Ollama.
-     */
+    // summarises the report + discussion in a couple sentences, sticking strictly to
+    // what's given; falls back to the rule-based summary if AI is off
     public String summarise(String content, String fallback) {
         if (!isEnabled() || content == null || content.isBlank()) return fallback;
         String prompt = """
@@ -109,16 +90,18 @@ public class AiTextService {
             Use ONLY the information provided — do not invent details, causes or fixes.
 
             %s
-            """.formatted(content);
+            """.formatted(cap(content));
         return complete(prompt, fallback);
     }
 
-    /**
-     * Bug Report Helper assistant. Answers a free-text question about how to write
-     * a clearer, more reproducible bug report. It <strong>guides</strong> only —
-     * it must not write the report for the user or invent product details. Falls
-     * back to the rule-based knowledge base when AI is off/unavailable.
-     */
+    // keep forwarded user text within a sane bound
+    private static String cap(String s) {
+        if (s == null) return "";
+        return s.length() <= MAX_INPUT_CHARS ? s : s.substring(0, MAX_INPUT_CHARS);
+    }
+
+    // answers free-text questions about writing a better bug report - just guides,
+    // never writes the report itself. Falls back to the canned KB when AI's off.
     public String assist(String question, String fallback) {
         if (!isEnabled() || question == null || question.isBlank()) return fallback;
         String prompt = """
@@ -128,7 +111,7 @@ public class AiTextService {
             them, and do not invent any product-specific details you were not given.
 
             Question: %s
-            """.formatted(question.trim());
+            """.formatted(cap(question.trim()));
         return complete(prompt, fallback);
     }
 }

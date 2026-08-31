@@ -37,8 +37,8 @@ export default function Dashboard() {
 
   if (!stats) return <Spinner />
 
-  // Developers see recent activity only for bugs they're involved in (assigned or reported),
-  // not every bug across all projects. Admins see everything; reporters already get only their own.
+  // devs only care about bugs that involve them (assigned or reported) rather than the whole
+  // project list — admins get everything, and reporters already only see their own from the API
   const relevant = user.role === 'DEVELOPER'
     ? bugs.filter((b) => b.assignee?.id === user.id || b.reporter?.id === user.id)
     : bugs

@@ -7,21 +7,13 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-/**
- * Rule Engine 2 — Duplicate detection (essential req #12).
- *
- * <p>Upgraded from plain token Jaccard overlap to a proper
- * <strong>TF&ndash;IDF + cosine similarity</strong> model (see {@link NlpSupport}).
- * This is a standard Information-Retrieval technique: distinctive words such as
- * "debit" or "timeout" are weighted up while boilerplate words are weighted
- * down, so the similarity score reflects meaningful overlap rather than shared
- * filler. Small, transparent boosts are added when two reports share a project
- * or category. The whole computation is deterministic and explainable.</p>
- */
+// Finds likely duplicate bugs using TF-IDF + cosine similarity (see NlpSupport) instead of
+// plain word overlap, so distinctive words like "timeout" count more than filler words.
+// Small bonus added when two reports share a project or category.
 @Service
 public class DuplicateDetectionService {
 
-    /** Minimum blended similarity for a candidate to be surfaced as a possible duplicate. */
+    // below this similarity score, don't bother flagging it as a possible duplicate
     private static final double THRESHOLD = 0.18;
 
     private final BugRepository bugRepo;
@@ -46,7 +38,7 @@ public class DuplicateDetectionService {
              + (b.getActual() == null ? "" : b.getActual());
     }
 
-    /** Field-based boosts shared by findDuplicates and single-pair similarity. */
+    // shared project/category bonus, used by both findDuplicates and the single-pair check
     private double boost(Bug a, Bug b) {
         double boost = 0;
         if (a.getProject() != null && b.getProject() != null
@@ -55,17 +47,13 @@ public class DuplicateDetectionService {
         return boost;
     }
 
-    /**
-     * Similarity of a candidate against one other bug, computed with an IDF model
-     * built over just the two documents plus (optionally) the wider corpus. Used
-     * by the contrastive engine for a specific pair.
-     */
+    // similarity between just two bugs, IDF built over only this pair - used by the contrastive engine
     public double similarity(Bug candidate, Bug other) {
         List<String> ca = nlp.tokenize(textOf(candidate));
         List<String> ob = nlp.tokenize(textOf(other));
         Map<String, Double> idf = nlp.buildIdf(List.of(ca, ob));
         double cos = nlp.cosine(nlp.tfidf(ca, idf), nlp.tfidf(ob, idf));
-        // Optionally blend in semantic-embedding cosine (free local Ollama) when enabled.
+        // blend in embedding cosine similarity too, if that's turned on
         if (embeddingService.isEnabled()) {
             float[] ea = embeddingService.embed(textOf(candidate));
             float[] eb = embeddingService.embed(textOf(other));
@@ -74,22 +62,20 @@ public class DuplicateDetectionService {
         return Math.min(1.0, cos + boost(candidate, other));
     }
 
-    /**
-     * Find likely duplicates for a candidate (persisted or transient). Builds a
-     * TF&ndash;IDF space over the whole open-bug corpus so term weights reflect
-     * how common each word is across the project's history.
-     */
+    // finds likely duplicates for a candidate bug, building the TF-IDF space over the corpus.
+    // Only ever looks inside the candidate's OWN project - a reporter (or anyone) should never
+    // be shown a duplicate from a project they aren't part of. No project => nothing to compare.
     public List<Match> findDuplicates(Bug candidate) {
         String excludeId = candidate.getId() == null ? "__none__" : candidate.getId();
+        if (candidate.getProject() == null || candidate.getProject().getId() == null) return List.of();
+        String projectId = candidate.getProject().getId();
         List<Bug> pool = new ArrayList<>();
-        for (Bug b : bugRepo.findDuplicateCandidates(excludeId)) {
+        for (Bug b : bugRepo.findDuplicateCandidatesInProject(excludeId, projectId)) {
             if (b.getStatus() != BugStatus.DUPLICATE) pool.add(b);
         }
         if (pool.isEmpty()) return List.of();
 
-        // Optional pgvector retrieval: shortlist the semantically-nearest candidates
-        // (scalable ANN) before the explainable TF-IDF/embedding rerank. Safe no-op
-        // when pgvector is disabled/unavailable.
+        // if pgvector's on, shortlist the nearest candidates first before the TF-IDF rerank
         if (pgVectorStore.isAvailable() && embeddingService.isEnabled()) {
             float[] q = embeddingService.embed(textOf(candidate));
             var hits = q == null ? List.<PgVectorStore.Hit>of() : pgVectorStore.nearest(q, 25, excludeId);
@@ -102,7 +88,7 @@ public class DuplicateDetectionService {
             }
         }
 
-        // Build the corpus: every candidate document plus the new report.
+        // build the corpus out of every candidate plus the new report
         List<List<String>> corpus = new ArrayList<>(pool.size() + 1);
         List<List<String>> poolTokens = new ArrayList<>(pool.size());
         for (Bug b : pool) {

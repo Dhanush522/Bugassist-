@@ -31,7 +31,7 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private Role role = Role.REPORTER;
 
-    /** Developer skill areas (bug categories). Used by DeveloperSuggestionService. */
+    // skill tags for devs (bug categories) - DeveloperSuggestionService uses this
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_skills", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "skill")
@@ -39,29 +39,29 @@ public class User implements UserDetails {
 
     private String color;
 
-    /**
-     * Whether the account's email has been verified via OTP. Nullable so the
-     * column can be added to a users table that already has rows — existing
-     * (legacy/seeded) users with null are treated as verified.
-     */
+    // verified via OTP or not - left nullable so this column could be added to a
+    // users table that already had rows; null just means treat as verified
     private Boolean emailVerified;
 
-    /** Short profile bio (editable by the user). */
+    // profile bio, user can edit this themselves
     @Column(length = 1000)
     private String bio;
 
-    /** Free-text experience / background (editable by the user). */
+    // free text background/experience field
     @Column(length = 1000)
     private String experience;
 
-    /** For developers/testers: "Frontend" or "Backend". Set via the admin company-ID. */
+    // "Frontend" or "Backend" for devs/testers, set via the invite code
     private String specialty;
 
-    /** True once the account is blocked (e.g. repeated gibberish reports). */
+    // gets set true if the account is blocked, e.g. too many gibberish reports
     private Boolean blocked;
 
-    /** Count of consecutive gibberish/placeholder reports submitted. */
+    // how many gibberish/placeholder reports in a row this user has submitted
     private Integer gibberishStrikes;
+
+    // soft-delete - true means hidden from lists and login is blocked
+    private Boolean deleted;
 
     public User() { }
 
@@ -82,7 +82,7 @@ public class User implements UserDetails {
     @Override public boolean isAccountNonExpired() { return true; }
     @Override public boolean isAccountNonLocked() { return !Boolean.TRUE.equals(blocked); }
     @Override public boolean isCredentialsNonExpired() { return true; }
-    @Override public boolean isEnabled() { return true; }
+    @Override public boolean isEnabled() { return !Boolean.TRUE.equals(deleted); }
 
     // --- getters / setters ---
     public String getId() { return id; }
@@ -100,7 +100,7 @@ public class User implements UserDetails {
     public void setColor(String color) { this.color = color; }
     public Boolean getEmailVerified() { return emailVerified; }
     public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
-    /** Legacy/seeded users (null) count as verified; only an explicit false blocks. */
+    // null (legacy/seeded users) counts as verified, only explicit false blocks
     public boolean isEmailVerified() { return !Boolean.FALSE.equals(emailVerified); }
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
@@ -112,4 +112,6 @@ public class User implements UserDetails {
     public void setBlocked(Boolean blocked) { this.blocked = blocked; }
     public int getGibberishStrikes() { return gibberishStrikes == null ? 0 : gibberishStrikes; }
     public void setGibberishStrikes(int n) { this.gibberishStrikes = n; }
+    public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
 }

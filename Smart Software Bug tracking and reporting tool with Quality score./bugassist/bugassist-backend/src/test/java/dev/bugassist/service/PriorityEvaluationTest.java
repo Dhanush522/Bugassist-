@@ -12,13 +12,8 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Trains the Naive-Bayes priority classifier on a labelled dataset and evaluates
- * it with a held-out split, reporting accuracy and per-class precision / recall /
- * F1, and comparing against a majority-class baseline. This is the quantitative,
- * dataset-driven priority evaluation the brief asks for (and which hr200's report
- * only did for an abandoned model).
- */
+// Trains the Naive Bayes priority classifier on a labelled dataset, evaluates on a
+// held-out split, and reports accuracy/precision/recall/F1 against a majority-class baseline.
 class PriorityEvaluationTest {
 
     private final NlpSupport nlp = new NlpSupport();
@@ -72,8 +67,7 @@ class PriorityEvaluationTest {
 
         assertTrue(acc > baseAcc, "Naive Bayes should beat the majority-class baseline");
         assertTrue(acc > 1.0 / Priority.values().length, "should beat random chance across the classes");
-        // Note: accuracy rises substantially with a larger corpus — point -Deval.priorities
-        // at a full public bug-priority dataset to reproduce production-scale numbers.
+        // accuracy goes up a lot with more data - point -Deval.priorities at a bigger dataset to see it
     }
 
     private List<Example> loadDataset() throws Exception {

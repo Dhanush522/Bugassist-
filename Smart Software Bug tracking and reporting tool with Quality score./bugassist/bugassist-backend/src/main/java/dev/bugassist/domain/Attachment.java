@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/** Screenshot / file evidence metadata (essential req #5). */
+// metadata for an uploaded screenshot or file
 @Entity
 @Table(name = "attachments")
 public class Attachment {

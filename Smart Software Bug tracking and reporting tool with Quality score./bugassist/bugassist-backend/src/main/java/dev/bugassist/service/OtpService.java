@@ -7,16 +7,14 @@ import dev.bugassist.repository.OtpRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Issues and verifies one-time passcodes for email verification and login 2FA.
- * Codes are 6 digits, hashed at rest, expire in 5 minutes, single-use, and
- * limited to 5 attempts (OWASP-aligned brute-force protection).
- */
+// Handles OTP codes for email verification and login 2FA - 6 digits, hashed at rest,
+// expire after 5 min, single-use, locked out after 5 wrong attempts.
 @Service
 public class OtpService {
 
@@ -43,7 +41,11 @@ public class OtpService {
     public record Challenge(String email, OtpPurpose purpose, String devCode) { }
 
     /** Create a code, store its hash, and email it (or log it in dev). */
+    @Transactional
     public Challenge issue(String email, OtpPurpose purpose) {
+        // any previous unused code for this email+purpose dies now - resending replaces,
+        // it doesn't stack, so an old code can never be accepted after a new one is sent
+        otpRepo.invalidateActive(email.toLowerCase(), purpose);
         String code = String.format("%06d", RNG.nextInt(1_000_000));
         OtpToken token = new OtpToken(email.toLowerCase(), encoder.encode(code), purpose,
                 Instant.now().plus(EXPIRY_MINUTES, ChronoUnit.MINUTES));

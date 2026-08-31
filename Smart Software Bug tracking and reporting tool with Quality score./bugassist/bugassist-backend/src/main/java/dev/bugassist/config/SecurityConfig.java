@@ -72,12 +72,19 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**").permitAll()
+                // only the genuinely public auth endpoints - NOT a blanket /api/auth/**, so
+                // /api/auth/me still needs a logged-in user at the security layer
+                .requestMatchers(HttpMethod.POST,
+                        "/api/auth/login", "/api/auth/register",
+                        "/api/auth/register/verify", "/api/auth/login/verify",
+                        "/api/auth/resend", "/api/auth/forgot-password",
+                        "/api/auth/reset-password").permitAll()
                 .requestMatchers("/error").permitAll()
-                // project management is admin-only for writes
-                .requestMatchers(HttpMethod.POST, "/api/projects/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/projects/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/projects/**").hasRole("ADMIN")
+                // project management + membership writes are manager-only (ADMIN or PROJECT_MANAGER);
+                // PROJECT_MANAGER privilege limits are enforced in the service layer.
+                .requestMatchers(HttpMethod.POST, "/api/projects/**").hasAnyRole("ADMIN", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/projects/**").hasAnyRole("ADMIN", "PROJECT_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, "/api/projects/**").hasAnyRole("ADMIN", "PROJECT_MANAGER")
                 .anyRequest().authenticated()
             )
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

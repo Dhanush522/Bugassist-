@@ -1,13 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { projectsApi } from '../api/projects'
+import { usersApi } from '../api/users'
+import { membershipsApi } from '../api/memberships'
 import { apiError } from '../api/client'
 import { useToast } from '../context/ToastContext'
+import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
-import { Icon, Spinner } from '../components/ui'
+import { Icon, Spinner, RoleTag, fmtDate } from '../components/ui'
 
 export default function Projects() {
   const { push } = useToast()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const navigate = useNavigate()
   const [projects, setProjects] = useState(null)
   const [show, setShow] = useState(false)
@@ -15,6 +20,7 @@ export default function Projects() {
   const [key, setKey] = useState('')
   const [desc, setDesc] = useState('')
   const [busy, setBusy] = useState(false)
+  const [manage, setManage] = useState(null)   // project currently open in the admin members modal
 
   const load = () => projectsApi.list().then(setProjects).catch((e) => push(apiError(e), 'bad'))
   useEffect(() => { load() }, [])
@@ -52,9 +58,28 @@ export default function Projects() {
               <span><b style={{ fontSize: 16, color: 'var(--warn)' }}>{p.openCount}</b> <span style={{ color: 'var(--faint)' }}>open</span></span>
               <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--accent)', fontWeight: 600 }}>View bugs →</span>
             </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 11.5, color: 'var(--faint)' }}>
+              <Icon name="users" size={13} />
+              <span>
+                {(p.members?.length || 0)} member{(p.members?.length || 0) === 1 ? '' : 's'}
+                {p.members?.length > 0 && (
+                  <span style={{ color: 'var(--muted)' }}>{' · ' + p.members.map((m) => m.name).join(', ')}</span>
+                )}
+              </span>
+            </div>
+            {isAdmin && (
+              <button className="btn ghost sm" style={{ marginTop: 12, width: '100%', justifyContent: 'center' }}
+                onClick={(e) => { e.stopPropagation(); setManage(p) }}>
+                <Icon name="users" size={14} />Manage members
+              </button>
+            )}
           </div>
         ))}
       </div>
+
+      {isAdmin && manage && (
+        <MembersModal project={manage} onClose={() => setManage(null)} push={push} />
+      )}
 
       {show && (
         <Modal title="Create project" icon="folder" onClose={() => setShow(false)}
@@ -78,5 +103,82 @@ export default function Projects() {
         </Modal>
       )}
     </div>
+  )
+}
+
+function MembersModal({ project, onClose, push }) {
+  const [data, setData] = useState(null)          // holds both members and pending requests
+  const [users, setUsers] = useState([])
+  const [userId, setUserId] = useState('')
+  const [action, setAction] = useState('ADD')
+  const [busy, setBusy] = useState(false)
+
+  const load = () =>
+    membershipsApi.projectMembership(project.id).then(setData).catch((e) => push(apiError(e), 'bad'))
+
+  useEffect(() => {
+    load()
+    usersApi.all().then((all) => setUsers(all.filter((u) => u.role !== 'ADMIN'))).catch(() => {})
+  }, [])
+
+  const submit = async () => {
+    if (!userId) { push('Pick a user first', 'bad'); return }
+    setBusy(true)
+    try {
+      await membershipsApi.requestChange(project.id, userId, action)
+      push('Request sent — pending the user’s confirmation', 'ok')
+      setUserId('')
+      load()
+    } catch (e) { push(apiError(e), 'bad') }
+    finally { setBusy(false) }
+  }
+
+  const pending = (data?.requests || []).filter((r) => r.status === 'PENDING')
+
+  return (
+    <Modal title={'Members · ' + project.name} icon="users" onClose={onClose}
+      foot={<button className="btn ghost" onClick={onClose}>Close</button>}>
+      <div className="field">
+        <label>Add or remove a user</label>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <select className="sel" style={{ flex: 1, minWidth: 160 }} value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">Select a user…</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
+            ))}
+          </select>
+          <select className="sel" style={{ width: 120 }} value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="ADD">Add</option>
+            <option value="REMOVE">Remove</option>
+          </select>
+          <button className="btn pri" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Request'}</button>
+        </div>
+        <div className="hint">The change only takes effect after the user confirms it in their notifications.</div>
+      </div>
+
+      {data === null ? <Spinner /> : (
+        <>
+          <div className="divider" />
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Current members ({data.members.length})</div>
+          {data.members.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>No confirmed members yet.</div>}
+          {data.members.map((m) => (
+            <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0', fontSize: 13 }}>
+              <b>{m.name}</b><RoleTag role={m.role} />
+              <span style={{ color: 'var(--faint)', fontSize: 12 }}>{m.email}</span>
+            </div>
+          ))}
+
+          <div className="divider" />
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Pending confirmations ({pending.length})</div>
+          {pending.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>No pending requests.</div>}
+          {pending.map((r) => (
+            <div key={r.id} className="reason" style={{ marginTop: 8 }}>
+              <b>{r.targetUserName}</b> — {r.action === 'ADD' ? 'to be ADDED' : 'to be REMOVED'} · requested by {r.initiatedByName} · {fmtDate(r.createdAt)}
+              <span className="pill" style={{ marginLeft: 8 }}>Pending user confirmation</span>
+            </div>
+          ))}
+        </>
+      )}
+    </Modal>
   )
 }

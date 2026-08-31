@@ -3,11 +3,8 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/**
- * A single-use "company ID" an admin generates for a developer or tester. A new
- * user who enters a valid unused code at sign-up is upgraded to that role and
- * specialty. This replaces choosing a role directly at registration.
- */
+// single-use invite code admin hands out for a dev/tester - entering it at signup
+// upgrades the new account to that role + specialty instead of picking a role directly
 @Entity
 @Table(name = "invite_codes")
 public class InviteCode {

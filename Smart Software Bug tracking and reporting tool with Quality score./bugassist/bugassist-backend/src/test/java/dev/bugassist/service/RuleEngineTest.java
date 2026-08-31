@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Unit tests for the explainable rule engines. These need no Spring context or
- * database — they exercise the pure scoring/classification logic directly.
- */
+// Tests for the rule-based scoring/classification engines - pure logic, no Spring or DB.
 class RuleEngineTest {
 
     private final QualityScoreService quality = new QualityScoreService();
@@ -47,6 +44,63 @@ class RuleEngineTest {
         assertEquals(result.earned(), result.max()); // all rules pass
         assertTrue(result.missing().isEmpty());
         assertFalse(result.passed().isEmpty());
+    }
+
+    // a short general report can score high on the essentials alone, without steps/expected/actual/logs
+    @Test
+    void conciseGeneralReportScoresHighUnderGeneralRules() {
+        Bug b = new Bug();
+        b.setReportMode("GENERAL");
+        b.setTitle("Login button does nothing on my phone");
+        b.setDescription("When I tap the login button on my phone nothing happens and I cannot get in.");
+        b.setCategory("Auth");
+        b.setLogs("I also have a screenshot of the frozen screen.");   // a note counts as evidence
+
+        var r = quality.evaluate(b);
+        assertEquals(QualityScoreService.GENERAL, r.ruleset(), "a general report should use GENERAL rules");
+        assertTrue(r.score() >= 85, "a concise general report should score high: " + r.score());
+    }
+
+    // same sparse report scores much lower under TECHNICAL rules than under GENERAL
+    @Test
+    void generalRulesAreLenientVersusTechnical() {
+        Bug b = new Bug();
+        b.setTitle("Login button does nothing on my phone");
+        b.setDescription("When I tap the login button on my phone nothing happens and I cannot get in.");
+        b.setCategory("Auth");
+        b.setLogs("I also have a screenshot of the frozen screen.");
+
+        b.setReportMode("GENERAL");
+        var general = quality.evaluate(b);
+        b.setReportMode("TECHNICAL");
+        var technical = quality.evaluate(b);
+
+        assertEquals(QualityScoreService.GENERAL, general.ruleset());
+        assertEquals(QualityScoreService.TECHNICAL, technical.ruleset());
+        assertTrue(general.score() > technical.score(),
+                "the same sparse report should score higher under GENERAL than TECHNICAL rules: general="
+                        + general.score() + " technical=" + technical.score());
+    }
+
+    // a fully filled-out technical report should score high; null reportMode defaults to TECHNICAL
+    @Test
+    void fullTechnicalReportScoresHighUnderTechnicalRules() {
+        Bug genuine = new Bug();   // reportMode defaults to TECHNICAL
+        genuine.setTitle("Checkout returns 500 on saved Visa card payment");
+        genuine.setDescription("The checkout page returns an HTTP 500 whenever a customer pays with a "
+                + "saved Visa card. The order record is never written to the database, yet the payment "
+                + "gateway still captures the funds. Customers are charged for goods they never receive, "
+                + "and support must issue manual refunds.");
+        genuine.setSteps("1. Sign in as a returning customer\n2. Add any item to the basket\n"
+                + "3. Proceed to checkout\n4. Choose a stored Visa card\n5. Confirm the payment");
+        genuine.setExpected("The order should be persisted and a confirmation email sent to the buyer.");
+        genuine.setActual("A 500 error page appears and no order row is created, although the card is charged.");
+        genuine.setCategory("Payments");
+        genuine.setLogs("java.lang.NullPointerException at PaymentService.capture(PaymentService.java:88)");
+
+        var gr = quality.evaluate(genuine);
+        assertEquals(QualityScoreService.TECHNICAL, gr.ruleset(), "a technical report should use TECHNICAL rules");
+        assertTrue(gr.score() >= 85, "a complete technical report should score high: " + gr.score());
     }
 
     @Test

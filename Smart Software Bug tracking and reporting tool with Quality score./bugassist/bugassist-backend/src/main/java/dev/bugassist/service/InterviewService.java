@@ -5,25 +5,12 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-/**
- * Adaptive Reproducibility Interview (headline feature).
- *
- * <p>After a reporter finishes the form, this engine reads what they wrote,
- * works out the <em>category</em> of the bug, and asks only the follow-up
- * questions that matter for that category and are <em>not already answered</em>
- * in the text. A generic completeness score is blind to this: a payment report
- * can score 100% (every field filled) yet still be missing "did the money
- * actually leave the account?". This interview front-loads that missing
- * information at capture time, while the reporter still remembers.</p>
- *
- * <p>Design: rule-first and fully explainable. Each question is drawn from a
- * curated, category-specific bank derived from bug-reporting literature and
- * tester checklists; NLP keyword matching ({@link NlpSupport#containsAny})
- * decides which topics the reporter has already covered. An optional Spring AI
- * layer may later re-phrase these questions more naturally, but the <em>topics
- * asked</em> are always grounded here — so the bot can never ask a hallucinated
- * or irrelevant question.</p>
- */
+// After the reporter submits, works out the bug's category and asks a few follow-up
+// questions that matter for that category and aren't already answered in the text.
+// A filled-in form can still miss stuff like "did the money actually leave the
+// account?" - this catches that while it's fresh. Questions come from a curated
+// per-category bank; keyword matching (see NlpSupport.containsAny) skips anything
+// already covered.
 @Service
 public class InterviewService {
 
@@ -110,11 +97,7 @@ public class InterviewService {
         q("impact", "Who or what is affected — just you, or many users?", 6, "all users", "everyone", "only me", "several", "customers", "team")
     );
 
-    /**
-     * Build the adaptive interview for a bug: category-appropriate questions
-     * whose topic is not already covered by the report text, ranked by
-     * importance and capped.
-     */
+    // builds the follow-up question list for a bug, ranked by importance and capped
     public List<Question> interview(Bug bug) {
         String category = resolveCategory(bug);
         String haystack = combinedText(bug);
@@ -135,7 +118,7 @@ public class InterviewService {
         return out;
     }
 
-    /** Format reporter answers into a report addendum that can be appended and re-scored. */
+    // turns the answers into text that gets appended to the report and re-scored
     public String formatAnswers(List<Answer> answers) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n\n— Follow-up details (adaptive interview) —");
@@ -155,7 +138,7 @@ public class InterviewService {
             nz(b.getExpected()), nz(b.getActual()), nz(b.getLogs()));
     }
 
-    /** Use the selected category, else infer from the text, else "General". */
+    // use the category if one's set, otherwise guess from the text, otherwise "General"
     private String resolveCategory(Bug b) {
         String c = b.getCategory();
         if (c != null && BANKS.containsKey(c)) return c;

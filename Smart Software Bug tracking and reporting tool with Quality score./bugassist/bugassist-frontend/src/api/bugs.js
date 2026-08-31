@@ -5,7 +5,7 @@ export const bugsApi = {
 
   get: (id) => client.get(`/bugs/${id}`).then((r) => r.data),
 
-  // Returns the created bug, OR throws with a 422 payload {missingRequired, missingRecommended}
+  // on success returns the created bug; on a 422 the payload is {missingRequired, missingRecommended}
   create: (payload) => client.post('/bugs', payload).then((r) => r.data),
 
   previewQuality: (payload) =>
@@ -32,7 +32,7 @@ export const bugsApi = {
   markDuplicate: (id, originalBugId) =>
     client.put(`/bugs/${id}/duplicate`, { originalBugId }).then((r) => r.data),
 
-  // --- contrastive duplicate triage ---
+  // side-by-side diff between a bug and a suspected duplicate, used on the duplicate-review screen
   contrast: (id, otherId) =>
     client.get(`/bugs/${id}/contrast/${otherId}`).then((r) => r.data),
 
@@ -47,13 +47,13 @@ export const bugsApi = {
   requestInfo: (id, message) =>
     client.post(`/bugs/${id}/request-info`, { message }).then((r) => r.data),
 
-  // --- adaptive reproducibility interview ---
+  // follow-up questions to nail down repro steps - GET fetches the next question, POST sends the answer
   interview: (id) => client.get(`/bugs/${id}/interview`).then((r) => r.data),
 
   submitInterview: (id, answers) =>
     client.post(`/bugs/${id}/interview`, { answers }).then((r) => r.data),
 
-  // --- file evidence ---
+  // screenshots/logs attached to a bug report
   uploadAttachment: (id, file) => {
     const fd = new FormData()
     fd.append('file', file)

@@ -23,7 +23,7 @@ export default function Login() {
 
   const afterStep = (s) => {
     if (s.status === 'AUTHENTICATED') { navigate('/'); return }
-    // OTP_SENT
+    // otherwise status is OTP_SENT, so move to the code entry step
     setPending({ email: s.email, purpose: s.purpose, message: s.message, devCode: s.devCode })
     setCode('')
     setStep('otp')
@@ -90,7 +90,7 @@ export default function Login() {
   const doResend = async () => {
     setErr('')
     try {
-      // Password-reset codes are re-issued through the forgot-password endpoint.
+      // reset codes don't have their own resend endpoint, just call forgot-password again
       const s = pending.purpose === 'RESET_PASSWORD'
         ? await forgotPassword(pending.email)
         : await resend(pending.email, pending.purpose)

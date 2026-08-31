@@ -10,12 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Bug Report Helper chatbot endpoint (desirable req #1, upgraded to free-text).
- * Answers questions about writing better reports — via free local Ollama when
- * enabled, otherwise a grounded rule-based knowledge base. It never edits the
- * user's report.
- */
+// Chatbot that answers questions about writing a better bug report.
+// Uses local Ollama when it's on, otherwise falls back to a canned knowledge base. Never touches the report itself.
 @RestController
 @RequestMapping("/api/assistant")
 public class AssistantController {
@@ -37,17 +33,12 @@ public class AssistantController {
         return new HelpResponse(aiTextService.assist(question, fallback), aiTextService.isEnabled());
     }
 
-    // ---- AI guided report interview (for general users) ----
+    // ---- guided report interview for non-technical users ----
     public record Turn(String role, String content) { }
     public record InterviewRequest(List<Turn> messages) { }
 
-    /**
-     * Conversational report builder for general (non-technical) users. The LLM
-     * asks one short question at a time, understands brief/one-word answers, and
-     * when it has enough returns a structured draft the user confirms before
-     * submitting. Requires the AI layer to be enabled (Ollama or Grok).
-     * Response: { aiAvailable, ready, question, draft{...} }.
-     */
+    // Walks a non-technical user through building a report one question at a time,
+    // then hands back a draft to confirm. Needs the AI layer on (Ollama or Grok).
     @PostMapping("/report-interview")
     public Map<String, Object> reportInterview(@RequestBody InterviewRequest req) {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -103,7 +94,7 @@ public class AssistantController {
             return out;
         }
         JsonNode json = extractJson(raw);
-        if (json == null) {                          // model didn't return JSON -> treat text as a question
+        if (json == null) {                          // not JSON, just treat the reply as the question
             out.put("ready", false);
             out.put("question", raw);
             return out;
@@ -125,7 +116,7 @@ public class AssistantController {
         return out;
     }
 
-    /** Pull the first {...} object out of an LLM reply (tolerant of surrounding prose). */
+    // grabs the first {...} block out of the model's reply, ignoring any extra text around it
     private JsonNode extractJson(String raw) {
         int start = raw.indexOf('{'), end = raw.lastIndexOf('}');
         if (start < 0 || end <= start) return null;
@@ -136,7 +127,7 @@ public class AssistantController {
         }
     }
 
-    /** Deterministic fallback: best-matching tip from a small curated knowledge base. */
+    // fallback when AI is off - just matches keywords against a small hardcoded tip list
     private String knowledgeBaseAnswer(String question) {
         String q = question.toLowerCase();
         record Tip(List<String> keys, String answer) { }

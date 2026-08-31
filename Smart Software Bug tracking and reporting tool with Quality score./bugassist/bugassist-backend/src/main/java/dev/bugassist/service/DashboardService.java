@@ -7,6 +7,8 @@ import dev.bugassist.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,12 +21,15 @@ public class DashboardService {
     private final BugRepository bugRepo;
     private final UserRepository userRepo;
     private final MissingInfoService missingInfoService;
+    private final MembershipQueryService membershipQuery;
 
     public DashboardService(BugRepository bugRepo, UserRepository userRepo,
-                            MissingInfoService missingInfoService) {
+                            MissingInfoService missingInfoService,
+                            MembershipQueryService membershipQuery) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.missingInfoService = missingInfoService;
+        this.membershipQuery = membershipQuery;
     }
 
     private boolean isOpen(Bug b) {
@@ -36,12 +41,9 @@ public class DashboardService {
         return b.getStatus() == BugStatus.RESOLVED || b.getStatus() == BugStatus.CLOSED;
     }
 
-    /** Dashboard stats scoped by role (reporters see only their own). */
+    /** Dashboard stats scoped by role — ADMIN org-wide, everyone else their own projects. */
     public DashboardStats dashboard() {
-        User me = currentUser();
-        List<Bug> bugs = me.getRole() == Role.REPORTER
-                ? bugRepo.findByReporterOrderByCreatedAtDesc(me)
-                : bugRepo.findAllByOrderByCreatedAtDesc();
+        List<Bug> bugs = membershipQuery.accessibleBugs(currentUser());
 
         long total = bugs.size();
         long open = bugs.stream().filter(this::isOpen).count();
@@ -62,9 +64,13 @@ public class DashboardService {
         return new DashboardStats(total, open, resolved, duplicate, avgQuality, byPriority, missingRate);
     }
 
-    /** Detailed analytics (desirable req #3). */
+    // detailed analytics, scoped by role: admin sees everything org-wide, everyone
+    // else gets the same metrics but only for their own projects (and devs only see
+    // their own workload row, never anyone else's)
     public AnalyticsStats analytics() {
-        List<Bug> bugs = bugRepo.findAll();
+        User me = currentUser();
+        boolean admin = ServiceSupport.isManager(me.getRole());
+        List<Bug> bugs = membershipQuery.accessibleBugs(me);
         long total = bugs.size();
 
         List<Bug> resolvedBugs = bugs.stream().filter(this::isResolved).toList();
@@ -96,7 +102,10 @@ public class DashboardService {
                 .forEach(b -> byCategory.merge(b.getCategory(), 1L, Long::sum));
 
         Map<String, WorkloadEntry> workload = new LinkedHashMap<>();
-        for (User d : userRepo.findByRole(Role.DEVELOPER)) {
+        // ADMIN => every developer; a DEVELOPER => only their own row; other roles => none.
+        List<User> devs = admin ? userRepo.findByRole(Role.DEVELOPER)
+                : (me.getRole() == Role.DEVELOPER ? List.of(me) : List.of());
+        for (User d : devs) {
             long open = bugs.stream()
                     .filter(b -> b.getAssignee() != null && b.getAssignee().getId().equals(d.getId()))
                     .filter(this::isOpen).count();
@@ -106,8 +115,27 @@ public class DashboardService {
             workload.put(d.getName(), new WorkloadEntry(open, res));
         }
 
+        // Per-bug "time taken" — manager-only (ADMIN / PROJECT_MANAGER). A plain
+        // DEVELOPER gets an empty list, so the timing table stays manager-only.
+        // days = (resolved ? updatedAt : now) - createdAt; sorted longest-first.
+        List<BugTimeDto> bugTimes = new ArrayList<>();
+        if (admin) {
+            Instant now = Instant.now();
+            for (Bug b : bugs) {
+                boolean resolved = isResolved(b);
+                Instant end = resolved ? b.getUpdatedAt() : now;
+                double days = Duration.between(b.getCreatedAt(), end).toHours() / 24.0;
+                days = Math.round(days * 10) / 10.0;
+                String ref = b.getProject().getProjectKey() + "-"
+                        + b.getId().substring(Math.max(0, b.getId().length() - 4));
+                bugTimes.add(new BugTimeDto(b.getId(), ref, b.getTitle(),
+                        b.getStatus().name(), days, !resolved));
+            }
+            bugTimes.sort((x, y) -> Double.compare(y.days(), x.days()));
+        }
+
         return new AnalyticsStats(avgResolution, dupRate, missingRate, avgQuality,
-                fixRate, byCategory, workload);
+                fixRate, byCategory, workload, bugTimes);
     }
 
     private static String pretty(String enumName) {

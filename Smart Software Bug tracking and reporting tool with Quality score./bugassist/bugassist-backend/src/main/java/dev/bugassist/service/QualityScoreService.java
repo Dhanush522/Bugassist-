@@ -7,22 +7,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-/**
- * Rule Engine 1 — Bug Report Quality Score (essential req #7, desirable #4).
- * Each rule contributes weighted points. The breakdown is returned so the
- * score is fully explainable rather than a black box.
- */
+// Scores a bug report's quality out of 100. General users get a lighter checklist
+// (title, description, category, evidence) since they can't be expected to fill in
+// technical fields; technical reports go through the fuller checklist. Both scales
+// normalise to 0-100 so they stay comparable.
 @Service
 public class QualityScoreService {
 
+    public static final String GENERAL = "GENERAL";
+    public static final String TECHNICAL = "TECHNICAL";
+
     public record Rule(String key, String label, int points, Predicate<Bug> test) { }
 
-    public record Result(int score, String grade, int earned, int max,
+    public record Result(int score, String grade, int earned, int max, String ruleset,
                          List<Rule> passed, List<Rule> missing) { }
+
+    // ---- shared text helpers -------------------------------------------------
 
     private static boolean has(String s, int min) {
         return s != null && s.trim().length() >= min;
     }
+    private static boolean notBlank(String s) { return s != null && !s.isBlank(); }
     private static int lines(String s) {
         if (s == null || s.isBlank()) return 0;
         int n = 0;
@@ -30,32 +35,63 @@ public class QualityScoreService {
         return n;
     }
 
-    private final List<Rule> rules = List.of(
-        new Rule("title",       "Descriptive title (>=8 chars)",       8,  b -> has(b.getTitle(), 8)),
-        new Rule("description", "Detailed description (>=40 chars)",   16, b -> has(b.getDescription(), 40)),
-        new Rule("steps",       "Steps to reproduce (>=2 lines)",      20, b -> lines(b.getSteps()) >= 2),
-        new Rule("expected",    "Expected result provided",            12, b -> has(b.getExpected(), 6)),
-        new Rule("actual",      "Actual result provided",              12, b -> has(b.getActual(), 6)),
-        new Rule("environment", "Environment details (browser+device)",10, b -> notBlank(b.getBrowser()) && notBlank(b.getDevice())),
-        new Rule("category",    "Category selected",                   6,  b -> notBlank(b.getCategory())),
-        new Rule("severity",    "Severity indicated",                  4,  b -> b.getSeverity() != null),
-        new Rule("evidence",    "Screenshot / file evidence attached", 8,  b -> !b.getAttachments().isEmpty()),
-        new Rule("logs",        "Logs or error messages included",     4,  b -> has(b.getLogs(), 1))
+    /** description present and not keyboard-mashed / placeholder text. */
+    private static boolean understandable(Bug b) {
+        return has(b.getDescription(), 20) && !GibberishDetector.looksGibberish(b.getDescription(), 0.4);
+    }
+    /** environment (browser or device) OR a category provides context. */
+    private static boolean context(Bug b) {
+        return notBlank(b.getCategory()) || notBlank(b.getBrowser()) || notBlank(b.getDevice());
+    }
+    /** at least one form of concrete evidence: an attachment or pasted logs / note. */
+    private static boolean evidence(Bug b) {
+        return !b.getAttachments().isEmpty() || has(b.getLogs(), 1);
+    }
+    /** extra detail that actually helps diagnosis: real logs / stack traces. */
+    private static boolean diagnostics(Bug b) {
+        return has(b.getLogs(), 12);
+    }
+
+    // ---- rule sets -----------------------------------------------------------
+
+    // GENERAL: just the basics a non-technical user can give, no steps/expected/actual/logs needed
+    private final List<Rule> generalRules = List.of(
+        new Rule("title",       "Clear title present",                 25, b -> has(b.getTitle(), 8)),
+        new Rule("description", "Understandable problem statement",    35, QualityScoreService::understandable),
+        new Rule("category",    "Category selected",                   20, b -> notBlank(b.getCategory())),
+        new Rule("evidence",    "Useful evidence (screenshot / note)", 20, QualityScoreService::evidence)
     );
 
-    private static boolean notBlank(String s) { return s != null && !s.isBlank(); }
+    // TECHNICAL: the full checklist for a technical reporter
+    private final List<Rule> technicalRules = List.of(
+        new Rule("title",       "Clear title present",                 12, b -> has(b.getTitle(), 8)),
+        new Rule("description", "Understandable problem statement",    14, QualityScoreService::understandable),
+        new Rule("steps",       "Reproduction steps provided",         12, b -> lines(b.getSteps()) >= 1),
+        new Rule("expected",    "Expected result provided",            12, b -> has(b.getExpected(), 4)),
+        new Rule("actual",      "Actual result provided",              12, b -> has(b.getActual(), 4)),
+        new Rule("context",     "Environment / category provided",     12, QualityScoreService::context),
+        new Rule("evidence",    "Useful evidence (attachment or logs)",12, QualityScoreService::evidence),
+        new Rule("diagnostics", "Diagnostic detail (logs / stack trace)", 14, QualityScoreService::diagnostics)
+    );
+
+    /** Classify by the report's reporter type (GENERAL vs TECHNICAL; default TECHNICAL). */
+    public String classify(Bug bug) {
+        return GENERAL.equalsIgnoreCase(bug.getReportMode()) ? GENERAL : TECHNICAL;
+    }
 
     public Result evaluate(Bug bug) {
+        String ruleset = classify(bug);
+        List<Rule> set = ruleset.equals(GENERAL) ? generalRules : technicalRules;
         int earned = 0, max = 0;
         List<Rule> passed = new ArrayList<>(), missing = new ArrayList<>();
-        for (Rule r : rules) {
+        for (Rule r : set) {
             max += r.points();
             if (r.test().test(bug)) { earned += r.points(); passed.add(r); }
             else missing.add(r);
         }
         int score = Math.round((earned / (float) max) * 100);
         String grade = score >= 85 ? "Excellent" : score >= 65 ? "Good" : score >= 45 ? "Fair" : "Poor";
-        return new Result(score, grade, earned, max, passed, missing);
+        return new Result(score, grade, earned, max, ruleset, passed, missing);
     }
 
     public int score(Bug bug) { return evaluate(bug).score(); }

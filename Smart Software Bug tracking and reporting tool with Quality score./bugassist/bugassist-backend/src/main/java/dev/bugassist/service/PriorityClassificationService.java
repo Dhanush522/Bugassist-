@@ -11,12 +11,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Rule Engine 3 — Priority classification (essential req #12, desirable #4).
- * Combines severity, frequency, sensitive category and high-impact keywords
- * into a score, then maps the score to a priority band. Firing reasons are
- * returned so the decision is explainable.
- */
+// Scores a bug from severity, frequency, sensitive category and impact keywords,
+// then maps the score to a priority band. Reasons come back too so it's clear why.
 @Service
 public class PriorityClassificationService {
 
@@ -64,17 +60,10 @@ public class PriorityClassificationService {
         return new Result(level, pts, reasons);
     }
 
-    /* ----------------------------------------------------------------------
-     * Priority de-inflation (advanced feature).
-     *
-     * Research: reporters self-assess *severity* (their experienced impact),
-     * which drives priority inflation ("when everything is high priority,
-     * nothing is"). Severity and priority are different things — severity is
-     * the reporter's impact, priority is business importance. This method
-     * computes a *grounded* priority from signals the reporter does NOT control
-     * (frequency, area sensitivity, impact keywords) and compares it to what
-     * the reporter's severity alone would imply, flagging over-claims.
-     * -------------------------------------------------------------------- */
+    // priority de-inflation: reporters tend to over-rate severity (everything feels
+    // urgent to them), so this works out a priority from signals they don't control
+    // - frequency, area, impact keywords - and flags it when their severity claim
+    // doesn't match up.
 
     public record Deinflation(String reporterSeverity, Priority reporterImplied,
                               Priority groundedPriority, boolean inflated, String note) { }
@@ -83,7 +72,7 @@ public class PriorityClassificationService {
         return switch (p) { case CRITICAL -> 3; case HIGH -> 2; case MEDIUM -> 1; case LOW -> 0; };
     }
 
-    /** Priority implied by the reporter's self-assessed severity alone. */
+    // maps the reporter's own severity choice to a priority, on its own
     private Priority impliedFromSeverity(Severity s) {
         if (s == null) return Priority.LOW;
         return switch (s) {
@@ -95,7 +84,7 @@ public class PriorityClassificationService {
     }
 
     public Deinflation deinflation(Bug bug) {
-        // Grounded score deliberately EXCLUDES the reporter's severity.
+        // this score deliberately leaves out the reporter's own severity rating
         int g = 0;
         if (bug.getFrequency() != null) {
             g += switch (bug.getFrequency()) {

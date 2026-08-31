@@ -10,6 +10,7 @@ export function ToastProvider({ children }) {
   const push = useCallback((message, kind = 'ok') => {
     const id = ++idCounter
     setToasts((t) => [...t, { id, message, kind }])
+    // auto-dismiss after 3.4s
     setTimeout(() => {
       setToasts((t) => t.filter((x) => x.id !== id))
     }, 3400)

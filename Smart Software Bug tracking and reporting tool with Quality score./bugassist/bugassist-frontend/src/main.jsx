@@ -16,7 +16,7 @@ import Analytics from './pages/Analytics'
 import Profile from './pages/Profile'
 import './styles/app.css'
 
-// Guards routes that require authentication.
+// redirects to /login if there's no logged-in user yet
 function RequireAuth({ children }) {
   const { user, loading } = useAuth()
   if (loading) return <Spinner />
@@ -24,7 +24,7 @@ function RequireAuth({ children }) {
   return children
 }
 
-// Guards routes that require a specific role.
+// bounces back to home if the current user's role isn't in the allowed list
 function RequireRole({ roles, children }) {
   const { user } = useAuth()
   if (!roles.includes(user.role)) return <Navigate to="/" replace />
@@ -41,11 +41,11 @@ function App() {
       <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="bugs" element={<BugList />} />
-        <Route path="board" element={<RequireRole roles={['ADMIN', 'DEVELOPER']}><Board /></RequireRole>} />
+        <Route path="board" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER', 'DEVELOPER', 'TESTER']}><Board /></RequireRole>} />
         <Route path="report" element={<ReportForm />} />
-        <Route path="projects" element={<RequireRole roles={['ADMIN']}><Projects /></RequireRole>} />
-        <Route path="team" element={<RequireRole roles={['ADMIN']}><Team /></RequireRole>} />
-        <Route path="analytics" element={<RequireRole roles={['ADMIN', 'DEVELOPER']}><Analytics /></RequireRole>} />
+        <Route path="projects" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Projects /></RequireRole>} />
+        <Route path="team" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Team /></RequireRole>} />
+        <Route path="analytics" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER', 'DEVELOPER']}><Analytics /></RequireRole>} />
         <Route path="profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -5,19 +5,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-/**
- * Contrastive Duplicate Triage (headline feature).
- *
- * <p>Where a plain detector only says "82% similar", this engine explains
- * <em>both sides</em> of the comparison and recommends an action. It is grounded
- * on the same TF&ndash;IDF representation used for detection, plus direct
- * structured-field comparison, so every line of the explanation is traceable to
- * the two reports — no black box, no hallucination.</p>
- *
- * <p>Research basis: duplicate reports carry useful <em>extra</em> information
- * (Bettenburg et&nbsp;al., 2008), which is why the design contrasts and links
- * rather than blindly merging and hiding.</p>
- */
+// Instead of just saying "82% similar", explains both sides of a duplicate match and
+// recommends an action - same TF-IDF/similarity numbers as detection, plus a
+// field-by-field comparison, so every line traces back to the actual reports.
+// Contrasts and links rather than silently merging, since the "duplicate" often has
+// extra info worth keeping.
 @Service
 public class ContrastiveTriageService {
 
@@ -54,7 +46,7 @@ public class ContrastiveTriageService {
              + (b.getActual() == null ? "" : b.getActual());
     }
 
-    /** Contrast {@code thisBug} (the one being triaged) against {@code other} (an existing report). */
+    // compares the bug being triaged against an existing report
     public Result contrast(Bug thisBug, Bug other) {
         List<String> tThis = nlp.tokenize(textOf(thisBug));
         List<String> tOther = nlp.tokenize(textOf(other));

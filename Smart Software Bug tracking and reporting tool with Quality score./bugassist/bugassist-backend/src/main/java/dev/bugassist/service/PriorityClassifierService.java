@@ -12,19 +12,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/**
- * Machine-learned priority classifier — a Multinomial Naive Bayes model trained
- * on a labelled bug dataset (the "online dataset" the brief calls for). It is a
- * genuine trained model (not rules), implemented from first principles in Java
- * so it needs no external ML library, and it is evaluated with precision/recall
- * in {@code PriorityEvaluationTest}.
- *
- * <p>By design it complements rather than replaces the explainable rule engine:
- * the rules remain the default (transparent, no training data needed), and this
- * classifier is the data-driven alternative that can be evaluated against them.
- * hr200's report attempted exactly this (TF-IDF + NB/LogReg), so a working,
- * evaluated classifier here is a direct, measurable improvement.</p>
- */
+// Naive Bayes priority classifier trained on a labelled dataset, written from scratch
+// so there's no ML library dependency. Precision/recall checked in PriorityEvaluationTest.
+// Sits alongside the rule engine as the data-driven alternative - rules stay the default.
 @Service
 public class PriorityClassifierService {
 
@@ -46,7 +36,7 @@ public class PriorityClassifierService {
 
     public boolean isTrained() { return trained; }
 
-    /** Train the model on bundled data at startup (best-effort; silent if absent). */
+    // trains on the bundled dataset at startup, just skips it quietly if the file's missing
     @PostConstruct
     void init() {
         try (InputStream in = getClass().getClassLoader().getResourceAsStream("eval/priorities.psv")) {
@@ -58,7 +48,7 @@ public class PriorityClassifierService {
         }
     }
 
-    /** Fit Multinomial Naive Bayes with Laplace (add-one) smoothing. */
+    // fits the NB model with add-one smoothing
     public void train(List<Example> examples) {
         logPrior.clear(); tokenCounts.clear(); classTokenTotal.clear(); vocab.clear();
         Map<Priority, Integer> docCount = new EnumMap<>(Priority.class);
@@ -83,7 +73,7 @@ public class PriorityClassifierService {
         trained = !examples.isEmpty();
     }
 
-    /** Predict a priority with a normalised confidence (softmax over class log-scores). */
+    // predicts a priority, confidence comes from a softmax over the class scores
     public Prediction predict(String text) {
         if (!trained) return new Prediction(Priority.LOW, 0);
         List<String> tokens = nlp.tokenize(text);

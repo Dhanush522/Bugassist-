@@ -1,14 +1,15 @@
 import client from './client'
 
 export const authApi = {
-  // Step 1s — return an AuthStep: { status, email, purpose, message, devCode, token, user }
+  // login/register both just return an AuthStep object: { status, email, purpose, message, devCode, token, user }
+  // status is usually OTP_SENT here, then verifyLogin/verifyRegistration below flips it to AUTHENTICATED
   login: (email, password) =>
     client.post('/auth/login', { email, password }).then((r) => r.data),
 
   register: (name, email, password, role) =>
     client.post('/auth/register', { name, email, password, role }).then((r) => r.data),
 
-  // Step 2s — verify a one-time code, return an AuthStep (AUTHENTICATED on success)
+  // sends the OTP code the user typed in, gets back an AuthStep (AUTHENTICATED if it matched)
   verifyRegistration: (email, code, companyId) =>
     client.post('/auth/register/verify', { email, code, companyId }).then((r) => r.data),
 
@@ -18,7 +19,7 @@ export const authApi = {
   resend: (email, purpose) =>
     client.post('/auth/resend', { email, purpose }).then((r) => r.data),
 
-  // Password reset — step 1 emails a code, step 2 sets the new password (and signs in)
+  // forgot password flow: this emails the reset code, resetPassword below applies it
   forgotPassword: (email) =>
     client.post('/auth/forgot-password', { email }).then((r) => r.data),
 

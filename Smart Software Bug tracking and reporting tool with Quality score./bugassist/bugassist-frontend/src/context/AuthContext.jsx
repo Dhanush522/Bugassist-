@@ -7,18 +7,34 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // On first load, restore session from localStorage if a token exists.
+  // on page load we can't just trust whatever's in localStorage - ping /auth/me to
+  // check the token still works before letting the user in. if it's gone/expired,
+  // clear it out so they land on the login page instead of a broken session
   useEffect(() => {
+    let cancelled = false
     const token = localStorage.getItem('bugassist_token')
     const stored = localStorage.getItem('bugassist_user')
-    if (token && stored) {
-      try {
-        setUser(JSON.parse(stored))
-      } catch {
-        localStorage.removeItem('bugassist_user')
-      }
+    if (!token || !stored) {
+      localStorage.removeItem('bugassist_token')
+      localStorage.removeItem('bugassist_user')
+      setUser(null)
+      setLoading(false)
+      return
     }
-    setLoading(false)
+    authApi.me()
+      .then((fresh) => {
+        if (cancelled) return
+        localStorage.setItem('bugassist_user', JSON.stringify(fresh))
+        setUser(fresh)
+      })
+      .catch(() => {
+        if (cancelled) return
+        localStorage.removeItem('bugassist_token')
+        localStorage.removeItem('bugassist_user')
+        setUser(null)
+      })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [])
 
   const persist = (data) => {
@@ -27,7 +43,8 @@ export function AuthProvider({ children }) {
     setUser(data.user)
   }
 
-  // Persist only once a step reaches AUTHENTICATED (OTP flows return OTP_SENT first).
+  // only save token/user once we actually get AUTHENTICATED back - the OTP screens
+  // get OTP_SENT first and shouldn't log anyone in yet
   const handle = (step) => {
     if (step?.status === 'AUTHENTICATED') persist({ token: step.token, user: step.user })
     return step

@@ -58,6 +58,8 @@ export default function BugList() {
     }
     return true
   })
+    // keep newest first no matter which filters are applied
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
   return (
     <div>

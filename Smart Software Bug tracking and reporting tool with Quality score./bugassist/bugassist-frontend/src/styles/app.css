@@ -1,14 +1,14 @@
-/* BugAssist — plain, restrained light theme.
-   Soft neutral background, one calm indigo accent, thin borders, minimal shadow. */
+/* light theme only for now — neutral grey background, one indigo accent colour,
+   thin borders instead of heavy shadows everywhere */
 :root{
   --bg:#f5f6f8; --panel:#ffffff; --panel2:#eef1f6; --line:#e2e6ee;
   --ink:#1e2430; --muted:#5a6376; --faint:#8a93a6;
 
-  /* one calm accent + supporting semantic colours */
+  /* accent colour plus the semantic ones used for status/priority pills */
   --accent:#4a5fd0; --accent-ink:#ffffff; --accent-weak:#eef1fd;
   --teal:#2f8f83; --violet:#6d5ef0; --rose:#d1495b; --blue:#3b6fd4;
   --ok:#2c9c6a; --warn:#c07d1a; --bad:#d1495b;
-  --amber:#c07d1a;               /* kept as an alias so any stray refs stay sane */
+  --amber:#c07d1a;               /* alias for --warn, some older rules still reference this name */
 
   --radius:12px; --shadow:0 6px 20px rgba(28,36,54,.08);
 }
@@ -106,7 +106,9 @@ input,textarea,select{font-family:inherit}
 .s-duplicate{background:#eceef2;color:#5a6376}
 .role-tag{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}
 .r-admin{background:#fbe6ea;color:#b5384a}
+.r-project-manager{background:#e6effd;color:#2b5fb5}
 .r-developer{background:#e2f3ea;color:#227a52}
+.r-tester{background:#fdf1e0;color:#a86616}
 .r-reporter{background:#ecebfd;color:#5a4fd0}
 
 /* table */
@@ -216,12 +218,12 @@ input,textarea,select{font-family:inherit}
 .kv .k{color:var(--faint)}.kv .v{font-weight:600;text-align:right}
 .sec-label{font-size:11.5px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
 
-/* segmented control (report mode, login tabs) */
+/* segmented control — used for report mode toggle and login/register tabs */
 .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
 .seg button{flex:1;padding:8px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .seg button.on{background:#fff;color:var(--accent);box-shadow:var(--shadow)}
 
-/* contrastive duplicate triage */
+/* side-by-side comparison view for possible duplicate bugs */
 .contrast{border:1px solid var(--line);border-radius:11px;padding:14px;margin-top:10px;background:var(--panel)}
 .contrast .chead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .contrast .chead .title{font-weight:700;font-size:13.5px}

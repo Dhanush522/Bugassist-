@@ -5,20 +5,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/**
- * Optional semantic-embedding similarity via a free local Ollama embedding model
- * (e.g. {@code nomic-embed-text}). This is the same family of technique the
- * competitors use (gk267: pgvector; hr200: SBERT+FAISS) — but here it is
- * <strong>free, local, and optional</strong>: enabled only when both
- * {@code bugassist.duplicate.use-embeddings=true} and an embedding model are
- * available, otherwise the system uses the deterministic TF-IDF path. This lets
- * the dissertation compare TF-IDF vs embeddings without paid APIs or extra infra.
- *
- * <p>Persistence upgrade path (documented, not required): store these vectors in
- * a Postgres {@code vector} column via the <em>pgvector</em> extension and do
- * approximate nearest-neighbour search in the database. The app does not depend
- * on pgvector so it always runs; embeddings are computed on demand here.</p>
- */
+// Optional semantic similarity via a local Ollama embedding model (e.g. nomic-embed-text).
+// Free and local - only kicks in when the flag's on and a model's actually available,
+// otherwise falls back to plain TF-IDF. Vectors could later be persisted via pgvector
+// for ANN search, but that's not required - embeddings are just computed on demand here.
 @Service
 public class EmbeddingService {
 
@@ -35,7 +25,7 @@ public class EmbeddingService {
         return useEmbeddings && embeddingProvider.getIfAvailable() != null;
     }
 
-    /** Embed text, or return null when embeddings are off/unavailable or on any error. */
+    // returns null if embeddings are off, unavailable, or anything goes wrong
     public float[] embed(String text) {
         if (!isEnabled() || text == null || text.isBlank()) return null;
         try {
@@ -43,11 +33,11 @@ public class EmbeddingService {
             if (model == null) return null;
             return model.embed(text);
         } catch (Exception e) {
-            return null;   // Ollama down / model missing -> caller falls back to TF-IDF
+            return null;   // Ollama down or no model - caller falls back to TF-IDF
         }
     }
 
-    /** Cosine similarity of two embedding vectors (0..1, clamped). */
+    // cosine similarity between two vectors, clamped to 0..1
     public double cosine(float[] a, float[] b) {
         if (a == null || b == null || a.length == 0 || a.length != b.length) return 0;
         double dot = 0, na = 0, nb = 0;

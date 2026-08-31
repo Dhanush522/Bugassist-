@@ -29,7 +29,7 @@ public class BugController {
     @GetMapping
     public List<BugDto> list() { return bugService.list(); }
 
-    /** Export the caller's visible bugs as CSV (optional req). */
+    // dump whatever bugs this user can see to CSV
     @GetMapping(value = "/export.csv", produces = "text/csv")
     public ResponseEntity<String> exportCsv() {
         return ResponseEntity.ok()
@@ -37,7 +37,7 @@ public class BugController {
                 .body(bugService.exportCsv());
     }
 
-    /** Admin: backfill pgvector embeddings for all bugs (no-op unless pgvector + embeddings enabled). */
+    // admin only - rebuilds pgvector embeddings for everything, does nothing if that's not turned on
     @PostMapping("/pgvector/reindex")
     public java.util.Map<String, Integer> reindexEmbeddings() {
         return java.util.Map.of("indexed", bugService.reindexEmbeddings());
@@ -64,7 +64,7 @@ public class BugController {
     @GetMapping("/{id}/quality")
     public QualityDto quality(@PathVariable String id) { return bugService.quality(id); }
 
-    /** Grounded summary of the report + discussion (LLM if enabled, else rule-based). */
+    // summarises the report + comments, uses the LLM if it's on else falls back to rules
     @GetMapping("/{id}/summary")
     public SummaryDto summary(@PathVariable String id) { return bugService.summarise(id); }
 
@@ -123,7 +123,7 @@ public class BugController {
         return bugService.setExternalLink(id, req.url());
     }
 
-    // ---- file evidence upload / download (essential req #5) ----
+    // ---- file evidence upload / download ----
     @PostMapping("/{id}/attachments")
     public BugDto uploadAttachment(@PathVariable String id, @RequestParam("file") MultipartFile file) {
         return bugService.addAttachment(id, file);

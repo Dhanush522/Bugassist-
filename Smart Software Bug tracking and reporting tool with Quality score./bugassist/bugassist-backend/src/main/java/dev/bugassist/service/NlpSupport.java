@@ -4,21 +4,13 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-/**
- * Lightweight, dependency-free NLP toolkit shared by the duplicate and
- * contrastive triage engines.
- *
- * <p>It implements the classical Information-Retrieval pipeline described in the
- * dissertation: normalise &rarr; tokenise &rarr; stop-word removal &rarr;
- * lightweight lemmatisation &rarr; TF&ndash;IDF term weighting &rarr; cosine
- * similarity. Everything is deterministic and explainable (no external service,
- * no model weights), which is exactly why it is defensible for grounded triage:
- * every number can be traced back to the input text.</p>
- */
+// Small NLP toolkit shared by the duplicate and contrastive triage engines - no
+// external deps. Pipeline: normalise -> tokenise -> strip stop words -> lemmatise ->
+// TF-IDF weighting -> cosine similarity. Every number traces back to the input text.
 @Service
 public class NlpSupport {
 
-    /** Common English + bug-report boilerplate words that carry little signal. */
+    // common English + bug-report filler words that don't carry much signal
     private static final Set<String> STOP = Set.of(
         "the","a","an","is","are","was","were","be","been","being","to","of","in","on",
         "at","for","and","or","but","with","when","while","this","that","it","its","as",
@@ -33,7 +25,7 @@ public class NlpSupport {
      * Tokenisation + lemmatisation
      * -------------------------------------------------------------------- */
 
-    /** Normalise and split a piece of text into lemmatised, stop-word-filtered tokens. */
+    // lowercase, split, drop stop words, and lemmatise what's left
     public List<String> tokenize(String text) {
         List<String> out = new ArrayList<>();
         if (text == null) return out;
@@ -45,11 +37,8 @@ public class NlpSupport {
         return out;
     }
 
-    /**
-     * Very small rule-based lemmatiser (a cut-down Porter stemmer). It collapses
-     * the most common inflections so "fails / failed / failing" map to one term.
-     * Deliberately conservative to avoid over-stemming distinctive words.
-     */
+    // cut-down Porter-style stemmer - collapses "fails/failed/failing" to one term,
+    // kept conservative so it doesn't over-stem words that matter
     public String lemmatize(String w) {
         if (w.length() > 4 && w.endsWith("ies")) return w.substring(0, w.length() - 3) + "y";
         if (w.length() > 5 && w.endsWith("ing")) return trimDouble(w.substring(0, w.length() - 3));
@@ -59,7 +48,7 @@ public class NlpSupport {
         return w;
     }
 
-    /** Undo an accidental doubled final consonant left by suffix removal (e.g. "stopp" -> "stop"). */
+    // fixes a doubled final consonant left over from stripping a suffix (e.g. "stopp" -> "stop")
     private static String trimDouble(String w) {
         int n = w.length();
         if (n > 2 && w.charAt(n - 1) == w.charAt(n - 2) && "bdglmnprt".indexOf(w.charAt(n - 1)) >= 0) {
@@ -72,10 +61,7 @@ public class NlpSupport {
      * TF-IDF vectorisation + cosine similarity
      * -------------------------------------------------------------------- */
 
-    /**
-     * Build an inverse-document-frequency map over a corpus of token lists.
-     * idf(t) = ln( (N + 1) / (df(t) + 1) ) + 1   (smoothed, always positive).
-     */
+    // builds the IDF map over a corpus: idf(t) = ln((N+1)/(df(t)+1)) + 1, smoothed so it stays positive
     public Map<String, Double> buildIdf(List<List<String>> corpus) {
         Map<String, Integer> df = new HashMap<>();
         for (List<String> doc : corpus) {
@@ -89,7 +75,7 @@ public class NlpSupport {
         return idf;
     }
 
-    /** Turn a token list into an L2-normalised TF-IDF vector using the supplied IDF map. */
+    // converts tokens into an L2-normalised TF-IDF vector using the given IDF map
     public Map<String, Double> tfidf(List<String> tokens, Map<String, Double> idf) {
         if (tokens.isEmpty()) return Map.of();
         Map<String, Integer> tf = new HashMap<>();
@@ -106,7 +92,7 @@ public class NlpSupport {
         return vec;
     }
 
-    /** Cosine similarity of two L2-normalised sparse vectors (0..1). */
+    // cosine similarity of two normalised sparse vectors
     public double cosine(Map<String, Double> a, Map<String, Double> b) {
         if (a.isEmpty() || b.isEmpty()) return 0;
         // iterate the smaller map for efficiency
@@ -124,7 +110,7 @@ public class NlpSupport {
      * Explainability helpers (shared vs distinctive terms)
      * -------------------------------------------------------------------- */
 
-    /** Top-weighted terms that appear in BOTH vectors, highest combined weight first. */
+    // terms present in both vectors, sorted by combined weight
     public List<String> sharedTerms(Map<String, Double> a, Map<String, Double> b, int limit) {
         List<Map.Entry<String, Double>> shared = new ArrayList<>();
         for (var e : a.entrySet()) {
@@ -137,7 +123,7 @@ public class NlpSupport {
         return out;
     }
 
-    /** Top-weighted terms present in {@code a} but absent (or negligible) in {@code b}. */
+    // terms in a that don't show up in b at all, top-weighted first
     public List<String> distinctiveTerms(Map<String, Double> a, Map<String, Double> b, int limit) {
         List<Map.Entry<String, Double>> only = new ArrayList<>();
         for (var e : a.entrySet()) {
@@ -149,7 +135,7 @@ public class NlpSupport {
         return out;
     }
 
-    /** True when the token appears anywhere in the given text (lemma-aware). */
+    // checks if any keyword shows up in the text, lemma-aware
     public boolean containsAny(String text, Collection<String> keywords) {
         if (text == null || text.isBlank()) return false;
         Set<String> toks = new HashSet<>(tokenize(text));

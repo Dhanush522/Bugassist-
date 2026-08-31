@@ -43,7 +43,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             final String email = jwtService.extractUsername(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails user = userRepository.findByEmailIgnoreCase(email).orElse(null);
-                if (user != null && jwtService.isValid(token, user)) {
+                // also refuse a still-valid token if the account has since been blocked
+                // (locked) or soft-deleted, so revoking access takes effect immediately
+                if (user != null && jwtService.isValid(token, user)
+                        && user.isEnabled() && user.isAccountNonLocked()) {
                     var authToken = new UsernamePasswordAuthenticationToken(
                             user, null, user.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

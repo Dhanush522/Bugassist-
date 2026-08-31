@@ -16,6 +16,6 @@ public class DashboardController {
     public DashboardStats dashboard() { return dashboardService.dashboard(); }
 
     @GetMapping("/analytics")
-    @PreAuthorize("hasAnyRole('DEVELOPER','ADMIN')")
+    @PreAuthorize("hasAnyRole('DEVELOPER','ADMIN','PROJECT_MANAGER')")
     public AnalyticsStats analytics() { return dashboardService.analytics(); }
 }

@@ -10,22 +10,11 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Optional <a href="https://github.com/pgvector/pgvector">pgvector</a> persistence
- * for semantic duplicate retrieval — the same approach gk267's report proposes,
- * but here it is fully optional and safe.
- *
- * <p><strong>Safety:</strong> it uses a <em>separate</em> table via native SQL
- * (never a JPA-mapped {@code vector} column), so the application schema does not
- * depend on the extension and the app always starts. It is disabled by default
- * ({@code bugassist.duplicate.pgvector=false}); when enabled it tries to create
- * the {@code vector} extension and its table at startup, and if that fails
- * (extension not installed) it simply <em>self-disables</em> and the system uses
- * the in-memory TF-IDF / embedding path instead. Nothing breaks.</p>
- *
- * <p>Enable it with the extension installed:
- * {@code CREATE EXTENSION vector;} then set the flag and reindex.</p>
- */
+// Optional pgvector persistence for semantic duplicate search. Uses a plain native-SQL
+// table (not a JPA vector column) so the schema doesn't depend on the extension being
+// installed. Off by default; if the extension's missing it just self-disables and the
+// app falls back to the in-memory TF-IDF path - nothing breaks.
+// To turn on: CREATE EXTENSION vector; then flip the flag and reindex.
 @Service
 public class PgVectorStore {
 
@@ -58,7 +47,7 @@ public class PgVectorStore {
         }
     }
 
-    /** Store or replace a bug's embedding. No-op when unavailable. */
+    // saves/replaces a bug's embedding, does nothing if the store isn't available
     public void upsert(String bugId, float[] embedding) {
         if (!available || embedding == null || embedding.length == 0) return;
         String literal = toVectorLiteral(embedding);
@@ -70,13 +59,10 @@ public class PgVectorStore {
         }
     }
 
-    /** One nearest-neighbour hit: bug id + cosine similarity (0..1). */
+    // one nearest-neighbour hit: bug id + cosine similarity
     public record Hit(String bugId, double similarity) { }
 
-    /**
-     * Approximate nearest neighbours by cosine distance (the {@code <=>} operator),
-     * excluding one id. Returns empty when unavailable.
-     */
+    // ANN search via the <=> cosine distance operator, skips one id, empty list if not available
     public List<Hit> nearest(float[] query, int k, String excludeId) {
         if (!available || query == null || query.length == 0) return List.of();
         String literal = toVectorLiteral(query);
@@ -102,7 +88,7 @@ public class PgVectorStore {
         return sb.append(']').toString();
     }
 
-    /** Utility for a reindex job to collect ids to (re)embed. */
+    // helper for a reindex job - just the ids that need (re)embedding
     public List<String> toReindexList(List<String> allBugIds) {
         return available ? new ArrayList<>(allBugIds) : List.of();
     }

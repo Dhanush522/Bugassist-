@@ -1,37 +1,58 @@
 package dev.bugassist.service;
 
+import dev.bugassist.domain.Bug;
 import dev.bugassist.domain.BugStatus;
 import dev.bugassist.domain.Project;
+import dev.bugassist.domain.User;
 import dev.bugassist.dto.ProjectDtos.*;
+import dev.bugassist.dto.UserDto;
 import dev.bugassist.exception.ApiException;
 import dev.bugassist.repository.BugRepository;
+import dev.bugassist.repository.ProjectMembershipRepository;
 import dev.bugassist.repository.ProjectRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Set;
+
+import static dev.bugassist.service.ServiceSupport.currentUser;
 
 @Service
 public class ProjectService {
 
     private final ProjectRepository projectRepo;
     private final BugRepository bugRepo;
+    private final ProjectMembershipRepository membershipRepo;
+    private final MembershipQueryService membershipQuery;
 
-    public ProjectService(ProjectRepository projectRepo, BugRepository bugRepo) {
+    public ProjectService(ProjectRepository projectRepo, BugRepository bugRepo,
+                          ProjectMembershipRepository membershipRepo,
+                          MembershipQueryService membershipQuery) {
         this.projectRepo = projectRepo;
         this.bugRepo = bugRepo;
+        this.membershipRepo = membershipRepo;
+        this.membershipQuery = membershipQuery;
     }
 
     public List<ProjectDto> list() {
-        return projectRepo.findAll().stream().map(p -> {
-            long total = bugRepo.findAll().stream()
-                    .filter(b -> b.getProject().getId().equals(p.getId())).count();
-            long open = bugRepo.findAll().stream()
-                    .filter(b -> b.getProject().getId().equals(p.getId()))
-                    .filter(b -> b.getStatus() != BugStatus.RESOLVED
-                              && b.getStatus() != BugStatus.CLOSED
-                              && b.getStatus() != BugStatus.DUPLICATE).count();
-            return ProjectDto.from(p, total, open);
-        }).toList();
+        // admin sees every project, everyone else just the ones they belong to
+        User me = currentUser();
+        Set<String> accessible = membershipQuery.accessibleProjectIds(me);
+        List<Bug> allBugs = bugRepo.findAll();
+        return projectRepo.findAll().stream()
+                .filter(p -> accessible.contains(p.getId()))
+                .map(p -> {
+                    long total = allBugs.stream()
+                            .filter(b -> b.getProject().getId().equals(p.getId())).count();
+                    long open = allBugs.stream()
+                            .filter(b -> b.getProject().getId().equals(p.getId()))
+                            .filter(b -> b.getStatus() != BugStatus.RESOLVED
+                                      && b.getStatus() != BugStatus.CLOSED
+                                      && b.getStatus() != BugStatus.DUPLICATE).count();
+                    List<UserDto> members = membershipRepo.findByProject(p).stream()
+                            .map(m -> UserDto.from(m.getUser())).toList();
+                    return ProjectDto.from(p, total, open, members);
+                }).toList();
     }
 
     public ProjectDto create(CreateProjectRequest req) {

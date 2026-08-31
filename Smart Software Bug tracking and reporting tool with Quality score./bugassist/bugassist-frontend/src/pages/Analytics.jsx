@@ -18,10 +18,33 @@ function Stat({ k, v, foot, icon, color }) {
 export default function Analytics() {
   const { push } = useToast()
   const [a, setA] = useState(null)
+  const [error, setError] = useState(null)
 
-  useEffect(() => {
-    statsApi.analytics().then(setA).catch((e) => push(apiError(e), 'bad'))
-  }, [])
+  // pulled out so the Retry button can re-run it
+  const load = () => {
+    setError(null)
+    statsApi.analytics().then(setA).catch((e) => {
+      const msg = apiError(e)
+      setError(msg)
+      push(msg, 'bad')
+    })
+  }
+
+  useEffect(() => { load() }, [])
+
+  // if the fetch blew up, don't spin forever — show the error with a way to retry
+  if (error) {
+    return (
+      <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+        <div style={{ color: 'var(--bad)', display: 'grid', placeItems: 'center', marginBottom: 10 }}>
+          <Icon name="alert" size={24} />
+        </div>
+        <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Couldn't load analytics</div>
+        <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 16 }}>{error}</div>
+        <button className="btn pri" onClick={load}>Retry</button>
+      </div>
+    )
+  }
 
   if (!a) return <Spinner />
 
@@ -80,6 +103,29 @@ export default function Analytics() {
           </tbody>
         </table>
       </div>
+
+      {/* only managers get per-bug timing back from the API, everyone else gets an empty array */}
+      {a.bugTimes && a.bugTimes.length > 0 && (
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 style={{ fontSize: 15, marginBottom: 14 }}>Time per bug</h3>
+          <table className="tbl">
+            <thead><tr><th>Reference</th><th>Title</th><th>Status</th><th>Time taken</th></tr></thead>
+            <tbody>
+              {a.bugTimes.map((b) => (
+                <tr key={b.id} style={{ cursor: 'default' }}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{b.reference}</td>
+                  <td>{b.title}</td>
+                  <td>{b.status}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <b style={{ color: b.open ? 'var(--warn)' : 'var(--ok)' }}>{b.days}d</b>
+                    {b.open && <span style={{ color: 'var(--faint)', fontSize: 11 }}> (open)</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// Shared presentational components used across pages.
+// small reusable bits (icons, pills, avatar etc) used all over the app
 
 export function Icon({ name, size = 17 }) {
   const p = {
@@ -39,9 +39,16 @@ export function Avatar({ user, size = 32 }) {
   )
 }
 
+const ROLE_LABEL = {
+  ADMIN: 'Admin', PROJECT_MANAGER: 'Manager', DEVELOPER: 'Developer',
+  TESTER: 'Tester', REPORTER: 'Reporter',
+}
+
 export function RoleTag({ role }) {
-  const r = (role || '').toLowerCase()
-  return <span className={`role-tag r-${r}`}>{r.charAt(0).toUpperCase() + r.slice(1)}</span>
+  const key = (role || '').toUpperCase()
+  const cls = key.toLowerCase().replace(/_/g, '-')
+  const label = ROLE_LABEL[key] || (key.charAt(0) + key.slice(1).toLowerCase())
+  return <span className={`role-tag r-${cls}`}>{label}</span>
 }
 
 export function PriorityPill({ priority }) {

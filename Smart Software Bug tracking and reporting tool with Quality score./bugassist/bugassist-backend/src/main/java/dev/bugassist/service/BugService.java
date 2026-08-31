@@ -37,6 +37,7 @@ public class BugService {
     private final EmbeddingService embeddingService;
     private final PgVectorStore pgVectorStore;
     private final PriorityClassifierService priorityClassifier;
+    private final MembershipQueryService membershipQuery;
 
     @Value("${bugassist.auto-assign.enabled:true}")
     private boolean autoAssignEnabled;
@@ -45,7 +46,7 @@ public class BugService {
     @Value("${bugassist.gibberish.block:true}")
     private boolean gibberishBlock;
 
-    /** Priority engine used at submission: "rules" (default, explainable) or "ml" (trained classifier). */
+    // which priority engine to use on submit: "rules" (default) or "ml" (trained classifier)
     @Value("${bugassist.priority.model:rules}")
     private String priorityModel;
 
@@ -62,7 +63,8 @@ public class BugService {
                       MailService mailService,
                       EmbeddingService embeddingService,
                       PgVectorStore pgVectorStore,
-                      PriorityClassifierService priorityClassifier) {
+                      PriorityClassifierService priorityClassifier,
+                      MembershipQueryService membershipQuery) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.projectService = projectService;
@@ -80,6 +82,7 @@ public class BugService {
         this.embeddingService = embeddingService;
         this.pgVectorStore = pgVectorStore;
         this.priorityClassifier = priorityClassifier;
+        this.membershipQuery = membershipQuery;
     }
 
     private String embedText(Bug b) {
@@ -119,6 +122,10 @@ public class BugService {
             throw ApiException.forbidden("Your account has been blocked due to repeated invalid reports. Please contact an administrator.");
         }
         Project project = projectService.require(req.projectId());
+        // Issue 07 — a non-admin may only report into a project they are a member of.
+        if (me.getRole() != Role.ADMIN && !membershipQuery.canAccessProject(me, project.getId())) {
+            throw ApiException.forbidden("You can only report bugs in projects you are a member of.");
+        }
 
         Bug bug = new Bug();
         bug.setProject(project);
@@ -136,7 +143,7 @@ public class BugService {
         bug.setLogs(trim(req.logs()));
         bug.setReportMode("GENERAL".equalsIgnoreCase(req.reportMode()) ? "GENERAL" : "TECHNICAL");
 
-        // Essential req #6 — block submission if required fields are missing.
+        // block submission if required fields are missing
         List<MissingInfoService.Field> missing = missingInfoService.missingRequired(bug);
         if (!missing.isEmpty()) {
             throw new MissingInfoException(new MissingInfoResponse(
@@ -145,9 +152,8 @@ public class BugService {
                             .map(f -> new FieldDto(f.key(), f.label())).toList()));
         }
 
-        // Placeholder / keyboard-mashed reports are allowed through, but repeated
-        // offences strike the account; after 3 consecutive gibberish reports the
-        // user is blocked and all admins are emailed. A good report resets the count.
+        // gibberish reports still go through but count as a strike; 3 in a row blocks
+        // the account and emails admins. A decent report resets the counter.
         if (gibberishBlock) {
             String prose = trim(bug.getTitle()) + " " + trim(bug.getDescription()) + " " + trim(bug.getSteps());
             if (GibberishDetector.looksGibberish(prose, 0.4)) {
@@ -168,7 +174,7 @@ public class BugService {
             }
         }
 
-        // Essential req #7 & #12 — compute quality and priority.
+        // compute quality score and priority
         bug.setQuality(qualityService.score(bug));
         bug.setPriority(classifyPriority(bug));
         bug.setStatus(BugStatus.NEW);
@@ -184,7 +190,7 @@ public class BugService {
         return BugDto.from(saved);
     }
 
-    /** Priority via the trained ML classifier when configured, else the explainable rules. */
+    // uses the trained ML classifier if configured, otherwise falls back to the rule set
     private Priority classifyPriority(Bug bug) {
         if ("ml".equalsIgnoreCase(priorityModel) && priorityClassifier.isTrained()) {
             String text = trim(bug.getTitle()) + " " + trim(bug.getDescription());
@@ -193,11 +199,8 @@ public class BugService {
         return priorityService.classify(bug).level();
     }
 
-    /**
-     * Automatic developer allocation (brief requirement). Assigns the top
-     * suggestion when the anti-bounce routing is confident; otherwise leaves the
-     * bug in the triage queue rather than risk a costly mis-assignment.
-     */
+    // auto-assigns to the top suggested dev when routing is confident enough,
+    // otherwise just leaves it in the triage queue instead of risking a bad assignment
     private Bug autoAllocate(Bug bug, User actor) {
         if (!autoAssignEnabled || bug.getAssignee() != null) return bug;
         // Only auto-allocate serious bugs; lower-priority ones wait for manual triage.
@@ -219,22 +222,13 @@ public class BugService {
 
     // ---------- reads ----------
     public List<BugDto> list() {
-        User me = currentUser();
-        List<Bug> bugs = switch (me.getRole()) {
-            case REPORTER -> bugRepo.findByReporterOrderByCreatedAtDesc(me);
-            default -> bugRepo.findAllByOrderByCreatedAtDesc();  // developer & admin see all
-        };
-        return bugs.stream().map(BugDto::from).toList();
+        // Issue 07 — ADMIN sees all; every other role only bugs in their projects.
+        return membershipQuery.accessibleBugs(currentUser()).stream().map(BugDto::from).toList();
     }
 
     public BugDto get(String id) {
-        Bug bug = require(id);
-        User me = currentUser();
-        // Reporters may only view their own bugs (essential req #8).
-        if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
-            throw ApiException.forbidden("You can only view bugs you reported.");
-        }
-        return BugDto.from(bug);
+        // Issue 07 — non-admins may only open a bug whose project they can access.
+        return BugDto.from(requireAccessibleBug(id));
     }
 
     /** Live duplicate check for an unsaved candidate (used by the report form). */
@@ -265,13 +259,16 @@ public class BugService {
         candidate.setCategory(trim(req.category()));
         candidate.setSeverity(parseEnum(Severity.class, req.severity()));
         candidate.setLogs(trim(req.logs()));
+        // Carry the selected "Who is reporting?" mode so the live checklist matches
+        // the rule set (GENERAL vs TECHNICAL) that will actually score the report.
+        candidate.setReportMode("GENERAL".equalsIgnoreCase(req.reportMode()) ? "GENERAL" : "TECHNICAL");
         var r = qualityService.evaluate(candidate);
         return toQualityDto(r);
     }
 
     // ---------- triage panel ----------
     public TriageDto triage(String id) {
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         var pr = priorityService.classify(bug);
         var priority = new PriorityDto(pr.level().name(), pr.points(), pr.reasons());
 
@@ -279,13 +276,20 @@ public class BugService {
         var deinflation = new DeinflationDto(di.reporterSeverity(),
                 di.reporterImplied().name(), di.groundedPriority().name(), di.inflated(), di.note());
 
+        // Issue 03 — developer-assignment data is admin-only. Non-admins (e.g. developers)
+        // get an empty suggestions list and no routing detail; priority/duplicates/contrast remain.
+        boolean isAdmin = ServiceSupport.isManager(currentUser().getRole());
         var routing = suggestionService.route(bug);
-        var suggestions = routing.suggestions().stream()
-                .map(s -> new DeveloperSuggestionDto(
-                        dev.bugassist.dto.UserDto.from(s.developer()),
-                        s.score(), s.openLoad(), s.reasons(), s.skillMatch(), s.confidence()))
-                .toList();
-        var routingDto = new RoutingDto(routing.routeToTriage(), routing.reason());
+        var suggestions = isAdmin
+                ? routing.suggestions().stream()
+                        .map(s -> new DeveloperSuggestionDto(
+                                dev.bugassist.dto.UserDto.from(s.developer()),
+                                s.score(), s.openLoad(), s.reasons(), s.skillMatch(), s.confidence()))
+                        .toList()
+                : List.<DeveloperSuggestionDto>of();
+        var routingDto = isAdmin
+                ? new RoutingDto(routing.routeToTriage(), routing.reason())
+                : new RoutingDto(false, null);
 
         var matches = duplicateService.findDuplicates(bug);
         var duplicates = matches.stream()
@@ -301,10 +305,10 @@ public class BugService {
         return new TriageDto(priority, deinflation, suggestions, routingDto, duplicates, contrasts);
     }
 
-    /** Contrastive analysis of one bug against another (headline feature). */
+    // compares this bug against another one field by field
     public ContrastiveDto contrast(String id, String otherId) {
-        Bug bug = require(id);
-        Bug other = require(otherId);
+        Bug bug = requireAccessibleBug(id);
+        Bug other = requireAccessibleBug(otherId);
         return toContrastiveDto(bug, other);
     }
 
@@ -320,7 +324,7 @@ public class BugService {
 
     // ---------- adaptive interview ----------
     public InterviewDto interview(String id) {
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
             throw ApiException.forbidden("You can only run the interview on your own report.");
@@ -328,8 +332,7 @@ public class BugService {
         var qs = interviewService.interview(bug);
         String category = qs.isEmpty() ? "General" : qs.get(0).category();
 
-        // Optional free Spring AI (Ollama) phrasing — falls back to the curated
-        // wording when AI is disabled or unavailable. The topics never change.
+        // tries to reword questions via Ollama, falls back to the plain wording if AI's off
         List<String> phrased = aiTextService.naturaliseQuestions(category,
                 qs.stream().map(InterviewService.Question::question).toList());
 
@@ -343,7 +346,7 @@ public class BugService {
 
     @Transactional
     public InterviewResultDto submitInterview(String id, List<InterviewAnswerDto> answers) {
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
             throw ApiException.forbidden("You can only answer the interview on your own report.");
@@ -373,8 +376,8 @@ public class BugService {
     public BugDto markRelated(String id, String otherId) {
         requireDeveloperOrAdmin();
         if (id.equals(otherId)) throw ApiException.badRequest("A bug cannot be related to itself.");
-        Bug bug = require(id);
-        Bug other = require(otherId);
+        Bug bug = requireAccessibleBug(id);
+        Bug other = requireAccessibleBug(otherId);
         bug.getRelatedIds().add(other.getId());
         other.getRelatedIds().add(bug.getId());
         bug.setUpdatedAt(Instant.now());
@@ -388,7 +391,7 @@ public class BugService {
     @Transactional
     public BugDto requestInfo(String id, String message) {
         requireDeveloperOrAdmin();
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         String text = (message == null || message.isBlank())
                 ? "More information is needed to triage this report. Could you add reproduction steps, "
@@ -401,14 +404,14 @@ public class BugService {
     }
 
     public QualityDto quality(String id) {
-        return toQualityDto(qualityService.evaluate(require(id)));
+        return toQualityDto(qualityService.evaluate(requireAccessibleBug(id)));
     }
 
     // ---------- actions (developer / admin) ----------
     @Transactional
     public BugDto updateStatus(String id, String statusStr) {
         requireDeveloperOrAdmin();
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         BugStatus status = parseEnum(BugStatus.class, statusStr);
         bug.setStatus(status);
         bug.setUpdatedAt(Instant.now());
@@ -422,8 +425,8 @@ public class BugService {
 
     @Transactional
     public BugDto assign(String id, String developerId) {
-        requireAdmin();
-        Bug bug = require(id);
+        requireManager();
+        Bug bug = requireAccessibleBug(id);
         if (developerId == null || developerId.isBlank()) {
             bug.setAssignee(null);
             bug.getActivities().add(new Activity(bug, currentUser(), "assign", "Unassigned"));
@@ -432,6 +435,11 @@ public class BugService {
                     .orElseThrow(() -> ApiException.notFound("Developer not found"));
             if (dev.getRole() != Role.DEVELOPER) {
                 throw ApiException.badRequest("User is not a developer.");
+            }
+            // a developer can only be handed a bug in a project they actually belong to,
+            // otherwise they'd be assigned work they can't even open
+            if (!membershipQuery.canAccessProject(dev, bug.getProject().getId())) {
+                throw ApiException.badRequest(dev.getName() + " is not a member of this bug's project.");
             }
             bug.setAssignee(dev);
             if (bug.getStatus() == BugStatus.NEW) bug.setStatus(BugStatus.TRIAGED);
@@ -448,7 +456,7 @@ public class BugService {
     @Transactional
     public BugDto addComment(String id, String text) {
         requireDeveloperOrAdmin();
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         bug.getComments().add(new Comment(bug, me, text.trim()));
         bug.getActivities().add(new Activity(bug, me, "comment", "Added a comment"));
@@ -466,7 +474,7 @@ public class BugService {
     @Transactional
     public BugDto setExternalLink(String id, String url) {
         requireDeveloperOrAdmin();
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         String u = url == null ? null : url.trim();
         if (u != null && !u.isEmpty() && !(u.startsWith("http://") || u.startsWith("https://"))) {
             throw ApiException.badRequest("Link must be an http(s) URL.");
@@ -478,12 +486,10 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
-    // ---------- CSV export (desirable / optional req) ----------
+    // ---------- CSV export ----------
     public String exportCsv() {
-        List<Bug> bugs = switch (currentUser().getRole()) {
-            case REPORTER -> bugRepo.findByReporterOrderByCreatedAtDesc(currentUser());
-            default -> bugRepo.findAllByOrderByCreatedAtDesc();
-        };
+        // Same project scoping as list() so an export can never leak other projects' bugs.
+        List<Bug> bugs = membershipQuery.accessibleBugs(currentUser());
         StringBuilder sb = new StringBuilder();
         sb.append("Reference,Title,Project,Category,Severity,Priority,Status,Quality,Reporter,Assignee,Created\n");
         for (Bug b : bugs) {
@@ -501,15 +507,21 @@ public class BugService {
 
     private static String csv(String v) {
         if (v == null) return "";
-        String s = v.replace("\"", "\"\"");
+        String s = v;
+        // stop Excel/Sheets treating a title like "=HYPERLINK(...)" as a live formula -
+        // prefix a leading =,+,-,@ (or tab/CR) with an apostrophe so it stays plain text
+        if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) {
+            s = "'" + s;
+        }
+        s = s.replace("\"", "\"\"");
         return (s.contains(",") || s.contains("\"") || s.contains("\n")) ? "\"" + s + "\"" : s;
     }
 
     @Transactional
     public BugDto markDuplicate(String id, String originalId) {
         requireAdmin();
-        Bug bug = require(id);
-        Bug original = require(originalId);
+        Bug bug = requireAccessibleBug(id);
+        Bug original = requireAccessibleBug(originalId);
         bug.setStatus(BugStatus.DUPLICATE);
         bug.setDuplicateOf(original.getId());
         bug.setUpdatedAt(Instant.now());
@@ -518,9 +530,9 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
-    // ---------- grounded summarisation (LLM, with rule-based fallback) ----------
+    // ---------- summarisation (LLM, with rule-based fallback) ----------
     public SummaryDto summarise(String id) {
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
             throw ApiException.forbidden("You can only summarise bugs you reported.");
@@ -545,7 +557,7 @@ public class BugService {
         return new SummaryDto(summary, aiTextService.isEnabled());
     }
 
-    /** Deterministic extractive summary from structured fields (used when AI is off). */
+    // builds a summary straight from the fields, used when AI is off
     private String extractiveSummary(Bug bug) {
         StringBuilder s = new StringBuilder();
         String cat = bug.getCategory() == null ? "General" : bug.getCategory();
@@ -568,12 +580,12 @@ public class BugService {
         return v.length() <= max ? v : v.substring(0, max) + "…";
     }
 
-    // ---------- file evidence (essential req #5) ----------
+    // ---------- file evidence ----------
     public record AttachmentContent(byte[] data, String contentType, String filename) { }
 
     @Transactional
     public BugDto addAttachment(String id, MultipartFile file) {
-        Bug bug = require(id);
+        Bug bug = requireAccessibleBug(id);
         User me = currentUser();
         // Reporter may only attach to their own bug; developers/admins to any.
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
@@ -591,7 +603,7 @@ public class BugService {
     }
 
     public AttachmentContent readAttachment(String bugId, String attachmentId) {
-        Bug bug = require(bugId);
+        Bug bug = requireAccessibleBug(bugId);
         User me = currentUser();
         if (me.getRole() == Role.REPORTER && !bug.getReporter().getId().equals(me.getId())) {
             throw ApiException.forbidden("You can only view evidence on bugs you reported.");
@@ -610,6 +622,18 @@ public class BugService {
                 .orElseThrow(() -> ApiException.notFound("Bug not found: " + id));
     }
 
+    // fetch a bug AND make sure the caller is actually allowed into its project.
+    // every by-id action goes through this so you can't poke at another project's bug
+    // just by knowing/guessing its id.
+    private Bug requireAccessibleBug(String id) {
+        Bug bug = require(id);
+        User me = currentUser();
+        if (me.getRole() != Role.ADMIN && !membershipQuery.canAccessProject(me, bug.getProject().getId())) {
+            throw ApiException.forbidden("You do not have access to this project's bugs.");
+        }
+        return bug;
+    }
+
     private void requireDeveloperOrAdmin() {
         Role r = currentUser().getRole();
         if (r != Role.DEVELOPER && r != Role.ADMIN) {
@@ -621,12 +645,17 @@ public class BugService {
             throw ApiException.forbidden("Requires admin role.");
         }
     }
+    private void requireManager() {
+        if (!ServiceSupport.isManager(currentUser().getRole())) {
+            throw ApiException.forbidden("Requires manager role.");
+        }
+    }
 
     private QualityDto toQualityDto(QualityScoreService.Result r) {
         List<QualityRuleDto> rules = new java.util.ArrayList<>();
         r.passed().forEach(rule -> rules.add(new QualityRuleDto(rule.key(), rule.label(), rule.points(), true)));
         r.missing().forEach(rule -> rules.add(new QualityRuleDto(rule.key(), rule.label(), rule.points(), false)));
-        return new QualityDto(r.score(), r.grade(), r.earned(), r.max(), rules);
+        return new QualityDto(r.score(), r.grade(), r.earned(), r.max(), r.ruleset(), rules);
     }
 
     private static String trim(String s) { return s == null ? null : s.trim(); }

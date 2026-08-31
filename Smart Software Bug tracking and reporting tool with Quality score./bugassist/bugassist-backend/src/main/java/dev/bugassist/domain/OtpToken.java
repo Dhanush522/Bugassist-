@@ -3,11 +3,8 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/**
- * A one-time passcode for email verification or login 2FA. The code itself is
- * stored only as a BCrypt hash (OWASP: never store the plain secret); it has a
- * short expiry, a max-attempts limit and is single-use.
- */
+// one-time code for email verify / login 2FA - we only keep the bcrypt hash of it,
+// plus expiry, attempt count and a used flag so it can't be replayed
 @Entity
 @Table(name = "otp_tokens")
 public class OtpToken {

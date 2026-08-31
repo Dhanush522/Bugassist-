@@ -41,7 +41,7 @@ public class Bug {
     @JoinColumn(name = "assignee_id")
     private User assignee;
 
-    // --- structured report fields (essential req #5) ---
+    // --- structured report fields ---
     @Column(nullable = false)
     private String title;
 
@@ -79,36 +79,25 @@ public class Bug {
     @Column(nullable = false)
     private Priority priority = Priority.LOW;
 
-    /**
-     * Cached quality score 0-100 (computed by QualityScoreService on save).
-     */
+    // quality score 0-100, QualityScoreService fills this in on save
     @Column(nullable = false)
     private int quality = 0;
 
-    /**
-     * If this bug is a duplicate, the id of the original it was linked to.
-     */
+    // id of the original bug, only set once this one is flagged as a duplicate
     private String duplicateOf;
 
-    /**
-     * Reporter mode for the adaptive form (essential brief: general public vs
-     * technical users). GENERAL reporters get a simplified, less-blocking form;
-     * TECHNICAL reporters are asked for the full technical detail.
-     * Nullable so Hibernate can add the column to a table that already has rows
-     * (existing bugs are treated as TECHNICAL — see MissingInfoService).
-     */
+    // which form the reporter used - GENERAL is the simplified/less-blocking one,
+    // TECHNICAL asks for full detail. left nullable so hibernate can add this column
+    // to a table that already has rows; old bugs just default to TECHNICAL (MissingInfoService)
     private String reportMode = "TECHNICAL";
 
-    /**
-     * Ids of bugs linked as "related" (contrastive triage — related but not the
-     * same bug). Distinct from {@link #duplicateOf}.
-     */
+    // ids of bugs marked as "related" - not full duplicates, see duplicateOf for that
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "bug_related", joinColumns = @JoinColumn(name = "bug_id"))
     @Column(name = "related_id")
     private Set<String> relatedIds = new LinkedHashSet<>();
 
-    /** Optional link to an external tracker issue (GitHub / GitLab). */
+    // optional link to an external tracker issue (github/gitlab etc)
     private String externalUrl;
 
     @Column(nullable = false)

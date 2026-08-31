@@ -1,4 +1,4 @@
-// Option lists for the report form. Enum values must match the backend enums.
+// dropdown options for the report form - keep these in sync with the backend enums or validation breaks
 export const CATEGORIES = [
   'UI/Frontend', 'API/Backend', 'Database', 'Authentication',
   'Performance', 'Security', 'Payments', 'Mobile', 'Other',
@@ -6,7 +6,7 @@ export const CATEGORIES = [
 export const BROWSERS = ['Chrome', 'Firefox', 'Safari', 'Edge', 'Other / N/A']
 export const DEVICES = ['Desktop', 'Laptop', 'Tablet', 'Mobile', 'Server']
 
-// value = backend enum, label = display text
+// value goes over the wire, label is just for display
 export const SEVERITIES = [
   { value: 'BLOCKER', label: 'Blocker' },
   { value: 'MAJOR', label: 'Major' },
