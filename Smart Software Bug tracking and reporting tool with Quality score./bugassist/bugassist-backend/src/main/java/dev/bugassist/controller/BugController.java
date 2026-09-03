@@ -13,6 +13,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
+// all the /api/bugs endpoints - thin, they just hand off to BugService which does the work
+// covers Essential 5-12 between them (see each method / BugService for the exact tag)
 @RestController
 @RequestMapping("/api/bugs")
 public class BugController {
@@ -21,15 +23,17 @@ public class BugController {
     public BugController(BugService bugService) { this.bugService = bugService; }
 
     // ---- create & read ----
+    // Essential 5/6/7: submit a new report
     @PostMapping
     public BugDto create(@Valid @RequestBody CreateBugRequest req) {
         return bugService.create(req);
     }
 
+    // Essential 8: list bugs (search/filter is applied client-side over this)
     @GetMapping
     public List<BugDto> list() { return bugService.list(); }
 
-    // dump whatever bugs this user can see to CSV
+    // Optional (stretch): dump whatever bugs this user can see to CSV
     @GetMapping(value = "/export.csv", produces = "text/csv")
     public ResponseEntity<String> exportCsv() {
         return ResponseEntity.ok()
@@ -37,7 +41,7 @@ public class BugController {
                 .body(bugService.exportCsv());
     }
 
-    // admin only - rebuilds pgvector embeddings for everything, does nothing if that's not turned on
+    // Optional (stretch): admin only - rebuilds pgvector embeddings for everything, no-op if off
     @PostMapping("/pgvector/reindex")
     public java.util.Map<String, Integer> reindexEmbeddings() {
         return java.util.Map.of("indexed", bugService.reindexEmbeddings());
@@ -47,11 +51,13 @@ public class BugController {
     public BugDto get(@PathVariable String id) { return bugService.get(id); }
 
     // ---- live helpers for the report form ----
+    // Essential 7: live quality score as they type
     @PostMapping("/preview/quality")
     public QualityDto previewQuality(@RequestBody CreateBugRequest req) {
         return bugService.previewQuality(req);
     }
 
+    // Essential 12: live "this might be a duplicate" check as they type
     @PostMapping("/preview/duplicates")
     public List<DuplicateMatchDto> previewDuplicates(@RequestBody CreateBugRequest req) {
         return bugService.checkDuplicates(req);
@@ -74,7 +80,7 @@ public class BugController {
         return bugService.contrast(id, otherId);
     }
 
-    // ---- adaptive reproducibility interview ----
+    // ---- adaptive reproducibility interview (Extra, beyond the brief) ----
     @GetMapping("/{id}/interview")
     public InterviewDto interview(@PathVariable String id) { return bugService.interview(id); }
 
@@ -85,21 +91,25 @@ public class BugController {
     }
 
     // ---- actions ----
+    // Essential 9: move the bug through its status workflow
     @PutMapping("/{id}/status")
     public BugDto updateStatus(@PathVariable String id, @Valid @RequestBody UpdateStatusRequest req) {
         return bugService.updateStatus(id, req.status());
     }
 
+    // Essential 12: assign a developer (acting on the suggestion)
     @PutMapping("/{id}/assign")
     public BugDto assign(@PathVariable String id, @RequestBody AssignRequest req) {
         return bugService.assign(id, req.developerId());
     }
 
+    // Essential 10: add a comment
     @PostMapping("/{id}/comments")
     public BugDto comment(@PathVariable String id, @Valid @RequestBody CommentRequest req) {
         return bugService.addComment(id, req.text());
     }
 
+    // Essential 11: mark this report a duplicate of an original
     @PutMapping("/{id}/duplicate")
     public BugDto markDuplicate(@PathVariable String id, @Valid @RequestBody MarkDuplicateRequest req) {
         return bugService.markDuplicate(id, req.originalBugId());
@@ -117,13 +127,13 @@ public class BugController {
         return bugService.requestInfo(id, req.message());
     }
 
-    /** Attach / clear an external tracker (GitHub / GitLab) issue link. */
+    // Optional (stretch): attach / clear an external tracker (GitHub / GitLab) issue link
     @PutMapping("/{id}/external-link")
     public BugDto setExternalLink(@PathVariable String id, @RequestBody ExternalLinkRequest req) {
         return bugService.setExternalLink(id, req.url());
     }
 
-    // ---- file evidence upload / download ----
+    // ---- file evidence upload / download (Essential 5) ----
     @PostMapping("/{id}/attachments")
     public BugDto uploadAttachment(@PathVariable String id, @RequestParam("file") MultipartFile file) {
         return bugService.addAttachment(id, file);

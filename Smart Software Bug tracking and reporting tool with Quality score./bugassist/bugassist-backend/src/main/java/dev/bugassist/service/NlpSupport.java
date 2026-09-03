@@ -7,6 +7,8 @@ import java.util.*;
 // Small NLP toolkit shared by the duplicate and contrastive triage engines - no
 // external deps. Pipeline: normalise -> tokenise -> strip stop words -> lemmatise ->
 // TF-IDF weighting -> cosine similarity. Every number traces back to the input text.
+// Essential 12: the text-matching that duplicate detection + contrastive triage run on
+// Optional (stretch): the "advanced text analysis" bit (TF-IDF, lemmatiser, cosine)
 @Service
 public class NlpSupport {
 

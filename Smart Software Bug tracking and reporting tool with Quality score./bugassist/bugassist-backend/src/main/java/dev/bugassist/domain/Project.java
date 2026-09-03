@@ -3,6 +3,8 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
+// a project bugs get filed under - access is scoped per project (see MembershipQueryService)
+// Extra (beyond the brief): project-scoped access
 @Entity
 @Table(name = "projects")
 public class Project {

@@ -1,6 +1,6 @@
 package dev.bugassist.domain;
 
-// what the otp code is being used for
+// Extra (OTP): what the otp code is being used for - covers verify, 2FA and password reset
 public enum OtpPurpose {
     VERIFY_EMAIL,     // confirming a new account's email at registration
     LOGIN_2FA,        // second factor at login

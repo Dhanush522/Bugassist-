@@ -1,7 +1,10 @@
+// Two things live here: my generic Modal (Esc to close, click the backdrop to close) and
+// the ChatHelper - Desirable 1, the little help chat box that gives report-writing tips.
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './ui'
 import { assistantApi } from '../api/assistant'
 
+// plain reusable popup - used by the report form, bug detail, projects, etc.
 export function Modal({ title, icon, onClose, children, foot, wide }) {
   useEffect(() => {
     const h = (e) => { if (e.key === 'Escape') onClose() }
@@ -24,8 +27,9 @@ export function Modal({ title, icon, onClose, children, foot, wide }) {
   )
 }
 
-// Floating chat widget that helps people write better bug reports.
-// Only gives advice - it never touches the actual report fields.
+// Desirable 1: the floating help chat. Just gives advice on writing a good report -
+// it never touches the actual form fields. These are the canned answers for the
+// quick-question buttons; typed questions go to the backend AI instead.
 const CHAT_KB = {
   'How do I write good steps to reproduce?':
     'List each action on its own numbered line, starting from a clean state. Example:\n1. Login as a standard user\n2. Open the Orders page\n3. Click "Export"\n4. Observe the error. Anyone should be able to follow them without guessing.',
@@ -53,18 +57,18 @@ export function ChatHelper() {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
   }, [log, open])
 
-  // clicking a suggested question just pulls the canned answer, no API call
+  // clicking a suggested question just grabs the canned answer above, no API call
   const ask = (q) => {
     setLog((l) => [...l, { from: 'me', text: q }])
     setTimeout(() => setLog((l) => [...l, { from: 'bot', text: CHAT_KB[q] }]), 220)
   }
 
-  // typed questions go to the backend - it'll use Ollama if it's running, otherwise falls back to the rule-based answers
+  // anything they type goes to the backend - uses Ollama if it's running, else drops back to my rule-based answers
   const send = async () => {
     const q = input.trim()
     if (!q || busy) return
     setInput('')
-    setShowQuick(false)   // hide the quick questions once they've started typing
+    setShowQuick(false)   // once they start typing, hide the quick-question buttons
     setLog((l) => [...l, { from: 'me', text: q }])
     setBusy(true)
     try {

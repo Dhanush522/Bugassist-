@@ -12,6 +12,9 @@ import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.function.Function;
 
+// Essential 1: JWT sessions - this is what makes my login stateless.
+// I mint a signed token on login and check it on every request so I don't
+// have to keep server-side sessions.
 @Service
 public class JwtService {
 
@@ -25,6 +28,8 @@ public class JwtService {
         return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
     }
 
+    // Essential 1: hand out a fresh token when someone logs in. subject = email,
+    // and I stamp an expiry so old tokens die on their own.
     public String generateToken(UserDetails user) {
         long nowMs = System.currentTimeMillis();
         return Jwts.builder()
@@ -39,6 +44,7 @@ public class JwtService {
         return extractClaim(token, Claims::getSubject);
     }
 
+    // Essential 1: token has to match the user AND not be expired, else it's no good.
     public boolean isValid(String token, UserDetails user) {
         final String username = extractUsername(token);
         return username.equals(user.getUsername()) && !isExpired(token);

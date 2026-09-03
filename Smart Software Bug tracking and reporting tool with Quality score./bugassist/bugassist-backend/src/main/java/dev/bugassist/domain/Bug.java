@@ -20,7 +20,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
+// the bug report itself - holds all the structured form fields plus the triage/lifecycle bits
+// Essential 5: structured bug reporting (the report form fields)
 @Entity
 @Table(name = "bugs")
 public class Bug {
@@ -116,6 +119,11 @@ public class Bug {
 
     @OneToMany(mappedBy = "bug", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<Attachment> attachments = new LinkedHashSet<>();
+
+    // not persisted - used only by the live quality preview so a screenshot the reporter has
+    // *selected* (but not uploaded yet) still counts towards the evidence rule on screen
+    @Transient
+    private boolean pendingEvidence;
 
     public Bug() {
     }
@@ -323,5 +331,13 @@ public class Bug {
 
     public Set<Attachment> getAttachments() {
         return attachments;
+    }
+
+    public boolean isPendingEvidence() {
+        return pendingEvidence;
+    }
+
+    public void setPendingEvidence(boolean pendingEvidence) {
+        this.pendingEvidence = pendingEvidence;
     }
 }

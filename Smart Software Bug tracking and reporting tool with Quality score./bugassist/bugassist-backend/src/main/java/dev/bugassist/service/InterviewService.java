@@ -11,6 +11,8 @@ import java.util.*;
 // account?" - this catches that while it's fresh. Questions come from a curated
 // per-category bank; keyword matching (see NlpSupport.containsAny) skips anything
 // already covered.
+// Essential 6: keeps chasing missing info, but after submit instead of before
+// Extra (beyond the brief): the adaptive per-category interview itself
 @Service
 public class InterviewService {
 
@@ -97,7 +99,7 @@ public class InterviewService {
         q("impact", "Who or what is affected — just you, or many users?", 6, "all users", "everyone", "only me", "several", "customers", "team")
     );
 
-    // builds the follow-up question list for a bug, ranked by importance and capped
+    // Extra: builds the follow-up question list for a bug, ranked by importance and capped
     public List<Question> interview(Bug bug) {
         String category = resolveCategory(bug);
         String haystack = combinedText(bug);

@@ -1,3 +1,5 @@
+// my little toast/snackbar thing - push('saved!', 'ok') from anywhere and it pops a
+// message top-right. used all over for the success/error feedback.
 import { createContext, useContext, useState, useCallback } from 'react'
 
 const ToastContext = createContext(null)
@@ -10,7 +12,7 @@ export function ToastProvider({ children }) {
   const push = useCallback((message, kind = 'ok') => {
     const id = ++idCounter
     setToasts((t) => [...t, { id, message, kind }])
-    // auto-dismiss after 3.4s
+    // clears itself after 3.4s so I don't have to
     setTimeout(() => {
       setToasts((t) => t.filter((x) => x.id !== id))
     }, 3400)

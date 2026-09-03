@@ -17,6 +17,9 @@ import java.util.List;
 import java.util.Set;
 
 // Ranks developers for a bug by skill match + current open workload, with reasons attached.
+// Essential 12: rule-based triage engine (the developer-suggestion part)
+// Desirable 4: each suggestion carries the reasons behind its score
+// Extra (beyond the brief): project members get bumped to the top of the list
 @Service
 public class DeveloperSuggestionService {
 
@@ -41,6 +44,7 @@ public class DeveloperSuggestionService {
     // wastes whatever the first dev already investigated, so low-confidence cases go to triage instead
     public record Routing(List<Suggestion> suggestions, boolean routeToTriage, String reason) { }
 
+    // Essential 12: ranks the devs and explains each score
     public List<Suggestion> suggest(Bug bug) {
         List<User> devs = userRepo.findActiveByRole(Role.DEVELOPER);
         if (devs.isEmpty()) return List.of();

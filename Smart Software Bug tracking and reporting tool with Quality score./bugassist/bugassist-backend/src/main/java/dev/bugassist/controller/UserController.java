@@ -8,6 +8,7 @@ import dev.bugassist.repository.InviteCodeRepository;
 import dev.bugassist.repository.ProjectMembershipRepository;
 import dev.bugassist.repository.ProjectRepository;
 import dev.bugassist.repository.UserRepository;
+import dev.bugassist.service.MailService;
 import dev.bugassist.service.ServiceSupport;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +16,9 @@ import org.springframework.web.bind.annotation.*;
 import java.security.SecureRandom;
 import java.util.*;
 
+// Essential 2 (role-based access): team + user management lives here - roles, block/remove,
+// specialties. also Extra: company-ID onboarding (invite codes) and admin approval of new sign-ups.
+// nearly everything here is gated behind requireManager() so only admins/PMs get in.
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
@@ -28,14 +32,17 @@ public class UserController {
     private final InviteCodeRepository inviteRepo;
     private final ProjectRepository projectRepo;
     private final ProjectMembershipRepository membershipRepo;
+    private final MailService mailService;
 
     public UserController(UserRepository userRepo, BugRepository bugRepo, InviteCodeRepository inviteRepo,
-                          ProjectRepository projectRepo, ProjectMembershipRepository membershipRepo) {
+                          ProjectRepository projectRepo, ProjectMembershipRepository membershipRepo,
+                          MailService mailService) {
         this.userRepo = userRepo;
         this.bugRepo = bugRepo;
         this.inviteRepo = inviteRepo;
         this.projectRepo = projectRepo;
         this.membershipRepo = membershipRepo;
+        this.mailService = mailService;
     }
 
     // the full directory is management data - only ADMIN/PROJECT_MANAGER can pull it, so a
@@ -52,6 +59,7 @@ public class UserController {
         return userRepo.findAllActive().stream().map(UserDto::from).toList();
     }
 
+    // Essential 2: manager-only - soft-delete a user (can't nuke your own account)
     // ---------- manager: remove (soft-delete) a user ----------
     @DeleteMapping("/{id}")
     @Transactional
@@ -67,6 +75,7 @@ public class UserController {
         userRepo.save(target);
     }
 
+    // Essential 2: manager-only - block/unblock (temporary, unlike remove)
     // ---------- manager: block / unblock a user (temporary) ----------
     @PutMapping("/{id}/block")
     @Transactional
@@ -95,6 +104,8 @@ public class UserController {
         return UserDto.from(userRepo.save(target));
     }
 
+    // Essential 2: the core role-based bit - a manager changes someone's role.
+    // guards in here: only admins grant admin/PM, and you can't demote the last admin.
     // ---------- manager: set a user's role ----------
     public record RoleRequest(String role) { }
 
@@ -136,6 +147,7 @@ public class UserController {
         return UserDto.from(userRepo.save(target));
     }
 
+    // Essential 2: self-service - any logged-in user tweaks their own name/bio/experience
     // ---------- profile (self-service) ----------
     public record ProfileRequest(String name, String bio, String experience) { }
 
@@ -162,6 +174,7 @@ public class UserController {
         return UserDto.from(userRepo.save(me));
     }
 
+    // Essential 2: manager team view - who's on which project + who's floating (unassigned)
     // ---------- team view (membership-based: every project + all members + unassigned) ----------
     public record TeamMemberDto(String id, String name, String email, String role, String specialty,
                                 String color, long openCount, boolean blocked) {
@@ -195,11 +208,13 @@ public class UserController {
         }
         projects.sort(Comparator.comparing(TeamProjectDto::projectKey, String.CASE_INSENSITIVE_ORDER));
 
-        // Unassigned = active, non-manager users who belong to no project.
+        // Everyone active who isn't already listed under a project. We only hide ADMINs (org-wide
+        // superusers, not really "team members"); PROJECT_MANAGERs DO show here so promoting
+        // someone to PM doesn't make their card vanish from this page.
         List<TeamMemberDto> unassigned = new ArrayList<>();
         for (User u : userRepo.findAllActive()) {
             if (assignedUserIds.contains(u.getId())) continue;
-            if (ServiceSupport.isManager(u.getRole())) continue;
+            if (u.getRole() == Role.ADMIN) continue;
             unassigned.add(TeamMemberDto.from(u, openCount(u)));
         }
         unassigned.sort(Comparator.comparing(TeamMemberDto::name, String.CASE_INSENSITIVE_ORDER));
@@ -212,6 +227,7 @@ public class UserController {
                 .filter(b -> !CLOSED.contains(b.getStatus())).count();
     }
 
+    // Extra (company-ID onboarding): manager mints a single-use company ID for a dev/tester to sign up with
     // ---------- manager: company IDs (invite codes) ----------
     public record InviteRequest(String role, String specialty) { }
     public record InviteCodeDto(String id, String code, String role, String specialty,
@@ -244,6 +260,59 @@ public class UserController {
         return inviteRepo.findAllByOrderByCreatedAtDesc().stream().map(InviteCodeDto::from).toList();
     }
 
+    // Extra (admin-approval onboarding): review + approve people waiting to get in
+    // ---------- new sign-ups awaiting approval ----------
+    public record ApproveRequest(String role, String specialty) { }
+
+    // admins AND project managers can see who's waiting (PMs are kept in the loop) ...
+    @GetMapping("/pending")
+    public List<UserDto> pending() {
+        requireManager();
+        return userRepo.findPending().stream().map(UserDto::from).toList();
+    }
+
+    // ... but only an ADMIN can actually approve someone and issue the company ID.
+    @PostMapping("/pending/{id}/approve")
+    @Transactional
+    public InviteCodeDto approve(@PathVariable String id, @RequestBody ApproveRequest req) {
+        User me = ServiceSupport.currentUser();
+        if (me.getRole() != Role.ADMIN) {
+            throw ApiException.forbidden("Only admins can approve new sign-ups and issue company IDs.");
+        }
+        User target = userRepo.findById(id)
+                .orElseThrow(() -> ApiException.notFound("User not found."));
+        if (target.isApproved()) {
+            throw ApiException.badRequest(target.getName() + " is already active.");
+        }
+        Role role;
+        try { role = Role.valueOf(req.role() == null ? "" : req.role().toUpperCase()); }
+        catch (Exception e) { throw ApiException.badRequest("Pick a valid role for this user."); }
+        if (role == Role.ADMIN) {
+            throw ApiException.badRequest("New sign-ups can't be approved straight to admin.");
+        }
+        String specialty = req.specialty() == null ? "" : req.specialty().trim();
+        String prefix = switch (role) {
+            case DEVELOPER -> "DEV";
+            case TESTER -> "TST";
+            case PROJECT_MANAGER -> "PM";
+            default -> "REP";
+        };
+        // single-use company ID, bound to this user's email so only they can redeem it
+        InviteCode invite = new InviteCode(prefix + "-" + randomCode(6), role, specialty);
+        invite.setTargetEmail(target.getEmail());
+        inviteRepo.save(invite);
+
+        String roleLabel = role.name().charAt(0) + role.name().substring(1).toLowerCase().replace('_', ' ');
+        mailService.send(target.getEmail(), "You're approved on BugAssist — your company ID",
+                "Hi " + target.getName() + ",\n\n"
+                + "An admin has approved your BugAssist account as " + roleLabel + ".\n"
+                + "Your company ID is: " + invite.getCode() + "\n\n"
+                + "To activate: open the sign-in page, choose \"Finish sign-up\", enter your email and this "
+                + "company ID, then the 6-digit code we email you.\n\n— BugAssist");
+        return InviteCodeDto.from(invite);
+    }
+
+    // Essential 2: my little gatekeeper - every manager-only endpoint calls this first
     // throws if caller isn't ADMIN/PROJECT_MANAGER, otherwise returns them
     private User requireManager() {
         User me = ServiceSupport.currentUser();

@@ -16,7 +16,10 @@ import Analytics from './pages/Analytics'
 import Profile from './pages/Profile'
 import './styles/app.css'
 
-// redirects to /login if there's no logged-in user yet
+// Essential 2: this file wires up all the routes and the role guards. RequireAuth keeps
+// you out if you're not logged in, RequireRole keeps you out if your role isn't allowed.
+
+// no logged-in user yet -> send them to /login
 function RequireAuth({ children }) {
   const { user, loading } = useAuth()
   if (loading) return <Spinner />
@@ -24,7 +27,8 @@ function RequireAuth({ children }) {
   return children
 }
 
-// bounces back to home if the current user's role isn't in the allowed list
+// Essential 2: role not in the allowed list -> bounce back home (this is what stops a
+// reporter from opening /team or /board even if they type the url)
 function RequireRole({ roles, children }) {
   const { user } = useAuth()
   if (!roles.includes(user.role)) return <Navigate to="/" replace />
@@ -41,7 +45,7 @@ function App() {
       <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="bugs" element={<BugList />} />
-        <Route path="board" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER', 'DEVELOPER', 'TESTER']}><Board /></RequireRole>} />
+        <Route path="board" element={<RequireRole roles={['ADMIN', 'DEVELOPER', 'TESTER']}><Board /></RequireRole>} />
         <Route path="report" element={<ReportForm />} />
         <Route path="projects" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Projects /></RequireRole>} />
         <Route path="team" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Team /></RequireRole>} />

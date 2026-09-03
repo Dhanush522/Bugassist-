@@ -3,7 +3,8 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-// history log for stuff happening on a bug
+// history log for stuff happening on a bug (status changes, assigns, comments...)
+// Essential 9: status update workflow (this is the audit trail behind it)
 @Entity
 @Table(name = "activities")
 public class Activity {

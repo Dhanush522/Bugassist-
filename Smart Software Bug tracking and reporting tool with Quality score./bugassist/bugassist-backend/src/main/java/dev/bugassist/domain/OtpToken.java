@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-// one-time code for email verify / login 2FA - we only keep the bcrypt hash of it,
+// Extra (OTP email verification + 2FA): one-time code for email verify / login 2FA - we only keep the bcrypt hash of it,
 // plus expiry, attempt count and a used flag so it can't be replayed
 @Entity
 @Table(name = "otp_tokens")

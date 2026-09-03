@@ -9,15 +9,21 @@ import { Modal } from '../components/Modal'
 import { Icon, QualityRing } from '../components/ui'
 import { CATEGORIES, BROWSERS, DEVICES, SEVERITIES, FREQUENCIES } from '../constants'
 
+// The report form - probably the heart of the whole project. Essential 5 (the structured
+// form + evidence), 6 (missing-info dialog), 7 (the live quality score + checklist on the
+// right), plus Desirable 1 (the AI guided report) and my Extra bits - the gibberish warning
+// and the general-vs-technical modes that change which fields are asked for.
+
 const BLANK = {
   projectId: '', title: '', description: '', steps: '', expected: '', actual: '',
   browser: '', device: '', category: '', severity: '', frequency: '', logs: '',
 }
 
 const REQUIRED_TECH = ['title', 'description', 'steps', 'expected', 'actual', 'category']
-const REQUIRED_GEN = ['title', 'description', 'category']
+const REQUIRED_GEN = ['title', 'description']
 
-// waits for typing to pause before updating — stops us hammering the quality/duplicate endpoints on every keystroke
+// Essential 7: waits for typing to stop before updating, so I'm not hitting the
+// quality/duplicate endpoints on literally every keystroke
 function useDebounced(value, delay = 450) {
   const [v, setV] = useState(value)
   useEffect(() => {
@@ -39,8 +45,8 @@ export default function ReportForm() {
   const [dups, setDups] = useState([])
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState([])
-  const [interview, setInterview] = useState(null)  // holds bug, category, questions and answers for the follow-up modal
-  const [guided, setGuided] = useState(false)       // toggles the chat-style guided form for non-technical reporters
+  const [interview, setInterview] = useState(null)  // Essential 6: bug + category + follow-up questions/answers for the missing-info modal
+  const [guided, setGuided] = useState(false)       // Desirable 1: opens the AI chat-style guided form for non-technical reporters
 
   const tech = mode === 'TECHNICAL'
   const REQUIRED = tech ? REQUIRED_TECH : REQUIRED_GEN
@@ -55,32 +61,33 @@ export default function ReportForm() {
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }))
   const mark = (k) => setTouched((t) => ({ ...t, [k]: true }))
 
-  // build one object-url per selected file and revoke them when the selection changes / on unmount,
-  // so the old inline URL.createObjectURL-in-render leak is gone
+  // Essential 5: make one object-url per picked file for the thumbnails, and revoke them when
+  // the selection changes / on unmount - fixed the leak I had from calling createObjectURL in render
   const previews = useMemo(
     () => files.map((file) => ({ name: file.name, type: file.type, url: URL.createObjectURL(file) })),
     [files]
   )
   useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews])
 
-  // updates the quality checklist and duplicate list as the user types, without spamming the backend
+  // Essential 7/12: refresh the quality checklist + duplicate list as they type, but debounced so I'm not spamming the backend
   const debounced = useDebounced(f, 500)
   useEffect(() => {
     if (!debounced.projectId) return
-    // reportMode has to go along with the preview call so the checklist matches whichever
-    // rule set (GENERAL/TECHNICAL) the bug will actually be scored against on submit
-    bugsApi.previewQuality({ ...debounced, reportMode: mode }).then(setQuality).catch(() => {})
+    // send reportMode along too, so the live checklist matches whichever rule set
+    // (GENERAL/TECHNICAL) the bug will actually be graded against when it's submitted
+    bugsApi.previewQuality({ ...debounced, reportMode: mode, hasEvidence: files.length > 0 }).then(setQuality).catch(() => {})
     if ((debounced.title || '').length > 5 || (debounced.description || '').length > 20) {
       bugsApi.previewDuplicates(debounced).then(setDups).catch(() => {})
     } else {
       setDups([])
     }
-  }, [debounced, mode])
+  }, [debounced, mode, files.length])
 
   const localMissing = REQUIRED.filter((k) => !(f[k] || '').toString().trim())
   const err = (k) => touched[k] && localMissing.includes(k)
   const isReq = (k) => REQUIRED.includes(k)
 
+  // Essential 5/6: try to submit - if required fields are blank, pop the missing-info modal instead
   const submit = async () => {
     if (localMissing.length) {
       const t = {}; REQUIRED.forEach((k) => (t[k] = true)); setTouched(t)
@@ -93,15 +100,15 @@ export default function ReportForm() {
     setBusy(true)
     try {
       const bug = await bugsApi.create({ ...f, reportMode: mode })
-      // attachments go up one at a time after the bug exists — each upload bumps the quality score
+      // Essential 5: evidence uploads happen one by one once the bug exists - each one nudges the quality score up
       let created = bug
       for (const file of files) {
         try { created = await bugsApi.uploadAttachment(bug.id, file) }
         catch (e) { push(`Could not upload ${file.name}: ${apiError(e)}`, 'bad') }
       }
-      // ask a few category-specific follow-up questions if the backend has any for this bug
+      // Essential 6: if the backend has category-specific follow-ups for this bug, ask them now
       let questions = []
-      try { questions = (await bugsApi.interview(bug.id)).questions || [] } catch { /* fine if this fails, the bug is already saved */ }
+      try { questions = (await bugsApi.interview(bug.id)).questions || [] } catch { /* no big deal if this fails, the bug's already saved */ }
       if (questions.length) {
         setInterview({ bug: created, category: questions[0].category, questions, answers: {} })
       } else {
@@ -128,7 +135,7 @@ export default function ReportForm() {
           Fields marked <span style={{ color: 'var(--rose)' }}>*</span> are required.
         </p>
 
-        {/* switches which fields are required below depending on general vs technical mode */}
+        {/* Extra: general vs technical toggle - flips which fields below are required */}
         <div className="field">
           <label>Who is reporting?</label>
           <div className="seg" style={{ maxWidth: 360 }}>
@@ -161,6 +168,7 @@ export default function ReportForm() {
             placeholder="Short summary, e.g. 'Checkout fails with 500 on card payment'" />
         </div>
 
+        {/* Essential 12: heads-up about existing reports that look similar, shown live as they type */}
         {dups.length > 0 && (
           <div className="dupwarn">
             <h4><Icon name="alert" size={15} />Possible duplicate{dups.length > 1 ? 's' : ''} found</h4>
@@ -182,6 +190,7 @@ export default function ReportForm() {
           <textarea className={'ta' + (err('description') ? ' err' : '')} value={f.description}
             onBlur={() => mark('description')} onChange={(e) => set('description', e.target.value)}
             placeholder="Describe the problem and its impact. What breaks, and who does it affect?" />
+          {/* Extra: gibberish warning if the description looks like keyboard-mash */}
           {looksGibberish(f.description) && (
             <div className="warn-box" style={{ marginTop: 8 }}>
               <h4><Icon name="alert" size={15} />This doesn’t look like readable text</h4>
@@ -194,29 +203,34 @@ export default function ReportForm() {
           )}
         </div>
 
-        <div className="field">
-          <label>Steps to reproduce {isReq('steps') && <span className="req">*</span>}</label>
-          <textarea className={'ta' + (err('steps') ? ' err' : '')} value={f.steps}
-            onBlur={() => mark('steps')} onChange={(e) => set('steps', e.target.value)}
-            placeholder={'One step per line:\n1. Login as a user\n2. Open checkout\n3. Click Pay\n4. See error'} />
-          <div className="hint">List each action on its own line so a developer can follow them exactly.</div>
-        </div>
-
-        <div className="row">
+        {tech && (
           <div className="field">
-            <label>Expected result {isReq('expected') && <span className="req">*</span>}</label>
-            <textarea className={'ta' + (err('expected') ? ' err' : '')} style={{ minHeight: 64 }}
-              value={f.expected} onBlur={() => mark('expected')} onChange={(e) => set('expected', e.target.value)}
-              placeholder="What should happen if it worked?" />
+            <label>Steps to reproduce {isReq('steps') && <span className="req">*</span>}</label>
+            <textarea className={'ta' + (err('steps') ? ' err' : '')} value={f.steps}
+              onBlur={() => mark('steps')} onChange={(e) => set('steps', e.target.value)}
+              placeholder={'One step per line:\n1. Login as a user\n2. Open checkout\n3. Click Pay\n4. See error'} />
+            <div className="hint">List each action on its own line so a developer can follow them exactly.</div>
           </div>
-          <div className="field">
-            <label>Actual result {isReq('actual') && <span className="req">*</span>}</label>
-            <textarea className={'ta' + (err('actual') ? ' err' : '')} style={{ minHeight: 64 }}
-              value={f.actual} onBlur={() => mark('actual')} onChange={(e) => set('actual', e.target.value)}
-              placeholder="What actually happened?" />
-          </div>
-        </div>
+        )}
 
+        {tech && (
+          <div className="row">
+            <div className="field">
+              <label>Expected result {isReq('expected') && <span className="req">*</span>}</label>
+              <textarea className={'ta' + (err('expected') ? ' err' : '')} style={{ minHeight: 64 }}
+                value={f.expected} onBlur={() => mark('expected')} onChange={(e) => set('expected', e.target.value)}
+                placeholder="What should happen if it worked?" />
+            </div>
+            <div className="field">
+              <label>Actual result {isReq('actual') && <span className="req">*</span>}</label>
+              <textarea className={'ta' + (err('actual') ? ' err' : '')} style={{ minHeight: 64 }}
+                value={f.actual} onBlur={() => mark('actual')} onChange={(e) => set('actual', e.target.value)}
+                placeholder="What actually happened?" />
+            </div>
+          </div>
+        )}
+
+        {tech && (
         <div className="row3">
           <div className="field">
             <label>Category {isReq('category') && <span className="req">*</span>}</label>
@@ -241,23 +255,26 @@ export default function ReportForm() {
             </select>
           </div>
         </div>
+        )}
 
-        <div className="row">
-          <div className="field">
-            <label>Browser</label>
-            <select className="sel" value={f.browser} onChange={(e) => set('browser', e.target.value)}>
-              <option value="">Select…</option>
-              {BROWSERS.map((c) => <option key={c}>{c}</option>)}
-            </select>
+        {tech && (
+          <div className="row">
+            <div className="field">
+              <label>Browser</label>
+              <select className="sel" value={f.browser} onChange={(e) => set('browser', e.target.value)}>
+                <option value="">Select…</option>
+                {BROWSERS.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label>Device type</label>
+              <select className="sel" value={f.device} onChange={(e) => set('device', e.target.value)}>
+                <option value="">Select…</option>
+                {DEVICES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label>Device type</label>
-            <select className="sel" value={f.device} onChange={(e) => set('device', e.target.value)}>
-              <option value="">Select…</option>
-              {DEVICES.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </div>
-        </div>
+        )}
 
         {tech && (
           <div className="field">
@@ -308,7 +325,7 @@ export default function ReportForm() {
         </div>
       </div>
 
-      {/* sticky sidebar — quality score updates as the form changes above */}
+      {/* Essential 7: sticky sidebar - the quality ring + checklist that update live as they fill the form */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 90 }}>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -337,13 +354,13 @@ export default function ReportForm() {
               </div>
             ))}
           </div>
-          {/* the live preview is text-only, so let them know the picked files still count once submitted */}
+          {/* Essential 7: picked files feed the preview via hasEvidence, so the checklist ticks straight away */}
           {files.length > 0 && (
             <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--faint)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
               <span style={{ color: 'var(--teal)', display: 'grid', placeItems: 'center', width: 14, flexShrink: 0, marginTop: 1 }}>
                 <Icon name="spark" size={12} />
               </span>
-              <span>{files.length} file(s) selected — evidence will be scored after you submit.</span>
+              <span>{files.length} file(s) selected — counted in your quality score.</span>
             </div>
           )}
         </div>
@@ -354,6 +371,7 @@ export default function ReportForm() {
         </div>
       </div>
 
+      {/* Essential 6: the missing-info dialog - lists what's required and nudges the recommended extras */}
       {missing && (
         <Modal title="Missing required information" icon="alert" onClose={() => setMissing(null)}
           foot={<button className="btn ghost" onClick={() => setMissing(null)}>Go back and fill</button>}>
@@ -372,6 +390,7 @@ export default function ReportForm() {
         </Modal>
       )}
 
+      {/* Desirable 1: AI guided report - when it's done it drops a draft into the form fields below */}
       {guided && (
         <GuidedReportModal
           onClose={() => setGuided(false)}
@@ -417,7 +436,7 @@ export default function ReportForm() {
   )
 }
 
-// shown right after submit if the backend came back with follow-up questions for this category
+// Essential 6: pops up right after submit if the backend had follow-up questions for this category
 function InterviewModal({ data, onDone }) {
   const { push } = useToast()
   const [answers, setAnswers] = useState({})
@@ -460,7 +479,7 @@ function InterviewModal({ data, onDone }) {
   )
 }
 
-// chat-style flow for general users — asks questions and drafts the form fields from the answers
+// Desirable 1: chat-style flow for general users - the AI asks questions then drafts the form fields from the answers
 function GuidedReportModal({ onClose, onDraft }) {
   const [msgs, setMsgs] = useState([])       // list of { role, content } chat messages, oldest first
   const [input, setInput] = useState('')
@@ -480,7 +499,7 @@ function GuidedReportModal({ onClose, onDraft }) {
     } finally { setBusy(false) }
   }
 
-  useEffect(() => { turn([]) }, [])   // ask the assistant's opening question as soon as the modal mounts
+  useEffect(() => { turn([]) }, [])   // fire the assistant's first question the moment the modal opens
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight }, [msgs, busy])
 
   const send = () => {
@@ -542,7 +561,7 @@ function gradeColor(s) { return s >= 85 ? 'var(--ok)' : s >= 65 ? 'var(--teal)' 
 function rulesetLabel(rs) { return rs === 'GENERAL' ? 'General-user rules' : 'Technical-user rules' }
 function cap(s) { return (s || '').charAt(0) + (s || '').slice(1).toLowerCase() }
 
-// same gibberish heuristic as the backend, duplicated here so the warning shows up instantly while typing
+// Extra: same gibberish check the backend does, copied here so the warning shows the instant they type it
 function readableWord(w) {
   const v = (w.match(/[aeiou]/g) || []).length
   if (v === 0) return false
@@ -551,7 +570,10 @@ function readableWord(w) {
   return maxRun <= 4 && vr >= 0.15 && vr <= 0.85
 }
 function looksGibberish(text) {
-  const words = (text || '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z]/g, '')).filter((w) => w.length >= 3)
-  if (words.length < 3) return false
+  const tokens = (text || '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z]/g, ''))
+  // catches one long space-less mash (like "daksldnalnsalfnasfljnads") that the ratio check below would slip past
+  if (tokens.some((w) => w.length >= 8 && !readableWord(w))) return true
+  const words = tokens.filter((w) => w.length >= 3)
+  if (words.length < 2) return false
   return words.filter(readableWord).length / words.length < 0.4
 }

@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
 
+// the main bug store. most is core bug tracking, but the findDuplicateCandidates queries
+// down below feed Essential 11 (admin duplicate linking) - only same-project, non-duplicate bugs.
 public interface BugRepository extends JpaRepository<Bug, String> {
 
     List<Bug> findByReporterOrderByCreatedAtDesc(User reporter);

@@ -15,6 +15,7 @@ import java.util.List;
 // installed. Off by default; if the extension's missing it just self-disables and the
 // app falls back to the in-memory TF-IDF path - nothing breaks.
 // To turn on: CREATE EXTENSION vector; then flip the flag and reindex.
+// Optional (stretch): embeddings / pgvector for ANN duplicate search
 @Service
 public class PgVectorStore {
 

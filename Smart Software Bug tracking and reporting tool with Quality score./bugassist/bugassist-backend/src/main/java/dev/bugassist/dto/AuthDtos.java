@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+// Essential 1: all the request/response shapes for my auth endpoints, kept in one place.
+// covers login/register plus the Extra bits - OTP verify, resend, forgot/reset, finish sign-up.
 public class AuthDtos {
 
     public record RegisterRequest(
@@ -38,10 +40,17 @@ public class AuthDtos {
             @NotBlank String code,
             @NotBlank @Size(min = 4, message = "Password must be at least 4 characters") String newPassword) { }
 
+    // finish sign-up: a pending user starts the flow with their email + the company ID an admin
+    // emailed them; that sends the verification code they then submit via register/verify.
+    public record FinishRequest(
+            @Email @NotBlank String email,
+            @NotBlank String companyId) { }
+
     public record AuthResponse(String token, UserDto user) { }
 
-    // one shape for every auth step - "AUTHENTICATED" sets token/user, "OTP_SENT" means
-    // go submit the code. devCode only shows up in dev mode when there's no SMTP set up
+    // one shape for every auth step - "AUTHENTICATED" sets token/user, "OTP_SENT" means go submit
+    // the code, "PENDING_APPROVAL" means a new sign-up is waiting for an admin. devCode only shows
+    // up in dev mode when there's no SMTP set up
     public record AuthStep(String status, String email, String purpose,
                            String message, String devCode, String token, UserDto user) {
 
@@ -51,6 +60,10 @@ public class AuthDtos {
 
         public static AuthStep authenticated(String token, UserDto user) {
             return new AuthStep("AUTHENTICATED", user.email(), null, null, null, token, user);
+        }
+
+        public static AuthStep pendingApproval(String email, String message) {
+            return new AuthStep("PENDING_APPROVAL", email, null, message, null, null, null);
         }
     }
 }

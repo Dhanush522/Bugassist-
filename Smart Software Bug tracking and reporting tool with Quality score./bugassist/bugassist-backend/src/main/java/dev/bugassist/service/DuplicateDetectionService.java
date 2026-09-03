@@ -10,6 +10,8 @@ import java.util.*;
 // Finds likely duplicate bugs using TF-IDF + cosine similarity (see NlpSupport) instead of
 // plain word overlap, so distinctive words like "timeout" count more than filler words.
 // Small bonus added when two reports share a project or category.
+// Essential 12: rule-based triage engine (the duplicate-detection part)
+// Optional (stretch): blends in embedding similarity / pgvector shortlist when those are on
 @Service
 public class DuplicateDetectionService {
 
@@ -65,6 +67,7 @@ public class DuplicateDetectionService {
     // finds likely duplicates for a candidate bug, building the TF-IDF space over the corpus.
     // Only ever looks inside the candidate's OWN project - a reporter (or anyone) should never
     // be shown a duplicate from a project they aren't part of. No project => nothing to compare.
+    // Essential 12: duplicate detection. Extra: the project-only scoping bit
     public List<Match> findDuplicates(Bug candidate) {
         String excludeId = candidate.getId() == null ? "__none__" : candidate.getId();
         if (candidate.getProject() == null || candidate.getProject().getId() == null) return List.of();

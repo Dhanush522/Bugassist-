@@ -8,6 +8,10 @@ import { useToast } from '../context/ToastContext'
 import BugDetail from '../components/BugDetail'
 import { Icon, PriorityPill, StatusPill, Empty, Spinner, fmtDate } from '../components/ui'
 
+// Essential 10: the landing dashboard - the stat cards, recent activity and the
+// bugs-by-priority chart. What you see changes a bit per role (devs get an "assigned to me" box).
+
+// one clickable stat card at the top (clicking jumps to the filtered bug list)
 function Stat({ k, v, foot, icon, color, onClick }) {
   return (
     <div className="stat" onClick={onClick}
@@ -37,8 +41,8 @@ export default function Dashboard() {
 
   if (!stats) return <Spinner />
 
-  // devs only care about bugs that involve them (assigned or reported) rather than the whole
-  // project list — admins get everything, and reporters already only see their own from the API
+  // a dev only cares about bugs that touch them (assigned or reported), not the whole pile.
+  // admins see everything, and reporters already only get their own back from the API anyway
   const relevant = user.role === 'DEVELOPER'
     ? bugs.filter((b) => b.assignee?.id === user.id || b.reporter?.id === user.id)
     : bugs

@@ -32,6 +32,7 @@ class MembershipServiceTest {
     private ProjectMembershipRepository membershipRepo;
     private MembershipChangeRequestRepository requestRepo;
     private MailService mailService;
+    private NotificationService notificationService;
     private MembershipService service;
 
     private Project project;
@@ -43,7 +44,9 @@ class MembershipServiceTest {
         membershipRepo = mock(ProjectMembershipRepository.class);
         requestRepo = mock(MembershipChangeRequestRepository.class);
         mailService = mock(MailService.class);
-        service = new MembershipService(projectRepo, userRepo, membershipRepo, requestRepo, mailService);
+        notificationService = mock(NotificationService.class);
+        service = new MembershipService(projectRepo, userRepo, membershipRepo, requestRepo,
+                mailService, notificationService);
 
         project = new Project("SHOP", "Shop", "the shop");
         project.setId("proj-1");

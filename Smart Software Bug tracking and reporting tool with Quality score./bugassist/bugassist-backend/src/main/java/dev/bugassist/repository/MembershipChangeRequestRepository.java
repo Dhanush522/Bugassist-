@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 
+// Essential 2 (team management): pending add/remove requests waiting for the user to confirm.
 public interface MembershipChangeRequestRepository extends JpaRepository<MembershipChangeRequest, String> {
     List<MembershipChangeRequest> findByTargetUserOrderByCreatedAtDesc(User targetUser);
     List<MembershipChangeRequest> findByProjectOrderByCreatedAtDesc(Project project);

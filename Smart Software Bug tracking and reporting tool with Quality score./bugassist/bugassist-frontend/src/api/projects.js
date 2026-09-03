@@ -1,3 +1,4 @@
+// Essential 3/4: projects - list them and (admin/PM) create new ones. /projects endpoints.
 import client from './client'
 
 export const projectsApi = {

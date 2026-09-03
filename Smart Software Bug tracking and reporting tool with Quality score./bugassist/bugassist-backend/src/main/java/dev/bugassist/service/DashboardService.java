@@ -15,6 +15,9 @@ import java.util.Map;
 
 import static dev.bugassist.service.ServiceSupport.currentUser;
 
+// Essential 10: dashboard (totals, open/resolved, bugs by priority, avg quality)
+// Desirable 3: extended analytics (resolution time, fix rate, workload etc)
+// this is where I crunch all the numbers for the two stats screens
 @Service
 public class DashboardService {
 
@@ -41,7 +44,8 @@ public class DashboardService {
         return b.getStatus() == BugStatus.RESOLVED || b.getStatus() == BugStatus.CLOSED;
     }
 
-    /** Dashboard stats scoped by role — ADMIN org-wide, everyone else their own projects. */
+    // Essential 10: the main dashboard numbers. admin sees the whole org,
+    // everyone else only their own projects.
     public DashboardStats dashboard() {
         List<Bug> bugs = membershipQuery.accessibleBugs(currentUser());
 
@@ -64,9 +68,10 @@ public class DashboardService {
         return new DashboardStats(total, open, resolved, duplicate, avgQuality, byPriority, missingRate);
     }
 
-    // detailed analytics, scoped by role: admin sees everything org-wide, everyone
-    // else gets the same metrics but only for their own projects (and devs only see
-    // their own workload row, never anyone else's)
+    // Desirable 3: the extra analytics - avg resolution time, fix rate by priority,
+    // duplicate rate, missing-info rate, developer workload, per-bug timing.
+    // same role scoping: admin sees everything, others only their own projects
+    // (and a dev only sees their own workload row, not anyone else's).
     public AnalyticsStats analytics() {
         User me = currentUser();
         boolean admin = ServiceSupport.isManager(me.getRole());

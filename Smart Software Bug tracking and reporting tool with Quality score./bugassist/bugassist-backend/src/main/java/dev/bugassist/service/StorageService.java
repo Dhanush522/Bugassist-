@@ -15,6 +15,7 @@ import java.util.UUID;
 // Saves screenshot/file evidence to local disk under bugassist.storage.dir, renamed
 // to a random UUID so nobody can overwrite someone else's file or guess a path.
 // Only a whitelisted set of content types gets through.
+// Essential 5: structured bug reporting (the screenshot / file-evidence upload)
 @Service
 public class StorageService {
 

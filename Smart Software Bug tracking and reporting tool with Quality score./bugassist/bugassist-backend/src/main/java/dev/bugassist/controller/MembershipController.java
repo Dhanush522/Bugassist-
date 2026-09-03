@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+// Essential 4: project membership - who belongs to which project
+// Extra (beyond the brief): the add/remove needs the user to confirm first (approval workflow)
 @RestController
 @RequestMapping("/api")
 public class MembershipController {
@@ -21,7 +23,8 @@ public class MembershipController {
 
     public record ChangeRequestBody(String userId, String action) { }
 
-    /** Admin requests to add/remove a user; creates a PENDING request + notifies the user. */
+    // Extra: admin asks to add/remove someone - doesn't happen straight away,
+    // it makes a PENDING request and pings the user to confirm
     @PostMapping("/projects/{projectId}/membership")
     public MembershipRequestDto requestChange(@PathVariable String projectId,
                                               @RequestBody ChangeRequestBody body) {
@@ -30,23 +33,25 @@ public class MembershipController {
         return membershipService.requestChange(projectId, body == null ? null : body.userId(), action);
     }
 
-    /** Admin: active members + all change requests for a project. */
+    // Essential 4: admin view - who's currently a member + any pending change requests
     @GetMapping("/projects/{projectId}/membership")
     public ProjectMembershipView projectMembership(@PathVariable String projectId) {
         return membershipService.projectMembership(projectId);
     }
 
-    /** The current user's own membership requests (in-app notifications), newest first. */
+    // Extra: my own pending requests, newest first - shows up as in-app notifications
     @GetMapping("/me/membership-requests")
     public List<MembershipRequestDto> myRequests() {
         return membershipService.myRequests();
     }
 
+    // Extra: user says yes to the change
     @PostMapping("/membership-requests/{id}/confirm")
     public MembershipRequestDto confirm(@PathVariable String id) {
         return membershipService.confirm(id);
     }
 
+    // Extra: user says no
     @PostMapping("/membership-requests/{id}/decline")
     public MembershipRequestDto decline(@PathVariable String id) {
         return membershipService.decline(id);

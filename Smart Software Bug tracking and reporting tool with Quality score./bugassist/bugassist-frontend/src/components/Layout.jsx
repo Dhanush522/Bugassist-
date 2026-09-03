@@ -4,7 +4,12 @@ import { useAuth } from '../context/AuthContext'
 import { Avatar, RoleTag, Icon, fmtDate } from './ui'
 import { ChatHelper } from './Modal'
 import { membershipsApi } from '../api/memberships'
+import { notificationsApi } from '../api/notifications'
 
+// Essential 2 (+ Extra notifications bell): the shell around every page - sidebar, top bar,
+// the bell. The sidebar menu is different per role, which is the visible half of role-based access.
+
+// Essential 2: which menu items each role actually gets to see
 const NAV_BY_ROLE = {
   ADMIN: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
@@ -15,16 +20,15 @@ const NAV_BY_ROLE = {
     { to: '/team', label: 'Team', icon: 'users' },
     { to: '/analytics', label: 'Analytics', icon: 'chart' },
   ],
-  // pm can run the board, projects, teams (add/remove users lives there) and analytics
+  // PM handles projects, team (add/remove users is there) and analytics - no board for them
   PROJECT_MANAGER: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
-    { to: '/board', label: 'Board', icon: 'dash' },
     { to: '/report', label: 'Report a Bug', icon: 'plus' },
     { to: '/projects', label: 'Projects', icon: 'folder' },
     { to: '/team', label: 'Team', icon: 'users' },
     { to: '/analytics', label: 'Analytics', icon: 'chart' },
   ],
-  // qa/tester can watch the board and file bugs
+  // tester just watches the board and files bugs
   TESTER: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
     { to: '/board', label: 'Board', icon: 'dash' },
@@ -55,14 +59,19 @@ const TITLES = {
   '/profile': ['My Profile', 'Edit your details and skills'],
 }
 
+// Extra: the bell in the top bar. Two things share it - project membership requests I
+// need to confirm/decline, and general notifications. Polls every 30s so it stays fresh.
 function NotificationBell() {
   const [requests, setRequests] = useState([])
+  const [notes, setNotes] = useState([])
   const [open, setOpen] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const ref = useRef(null)
 
-  const load = () =>
+  const load = () => {
     membershipsApi.myRequests().then(setRequests).catch(() => {})
+    notificationsApi.list().then(setNotes).catch(() => {})
+  }
 
   useEffect(() => {
     load()
@@ -70,7 +79,16 @@ function NotificationBell() {
     return () => clearInterval(t)
   }, [])
 
-  // any click outside the bell dropdown should close it
+  // opening the bell marks notifications read (the membership count sticks around until I act on it)
+  const toggle = () => {
+    setOpen((o) => {
+      const next = !o
+      if (next) notificationsApi.readAll().then(load).catch(() => {})
+      return next
+    })
+  }
+
+  // click anywhere outside the dropdown -> close it
   useEffect(() => {
     const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
     document.addEventListener('mousedown', onDoc)
@@ -78,6 +96,8 @@ function NotificationBell() {
   }, [])
 
   const pending = requests.filter((r) => r.status === 'PENDING')
+  const unread = notes.filter((n) => n.read === false).length
+  const badge = pending.length + unread
 
   const act = async (id, kind) => {
     setBusyId(id)
@@ -85,17 +105,17 @@ function NotificationBell() {
       if (kind === 'confirm') await membershipsApi.confirm(id)
       else await membershipsApi.decline(id)
       await load()
-    } catch { /* swallow it, the reload below sorts the list out anyway */ }
+    } catch { /* just swallow it - the reload below fixes the list anyway */ }
     finally { setBusyId(null) }
   }
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="btn ghost" onClick={() => setOpen((o) => !o)}
+      <button className="btn ghost" onClick={toggle}
         title="Notifications" style={{ position: 'relative', padding: '9px 11px' }}>
         <Icon name="alert" size={16} />
-        {pending.length > 0 && (
-          <span className="badge-n" style={{ position: 'absolute', top: -6, right: -6 }}>{pending.length}</span>
+        {badge > 0 && (
+          <span className="badge-n" style={{ position: 'absolute', top: -6, right: -6 }}>{badge}</span>
         )}
       </button>
       {open && (
@@ -104,7 +124,7 @@ function NotificationBell() {
           overflowY: 'auto', zIndex: 50, padding: 12,
         }}>
           <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10 }}>Notifications</div>
-          {pending.length === 0 && (
+          {pending.length === 0 && notes.length === 0 && (
             <div style={{ fontSize: 12.5, color: 'var(--faint)', padding: '6px 2px' }}>
               You have no pending membership changes.
             </div>
@@ -126,6 +146,32 @@ function NotificationBell() {
               </div>
             </div>
           ))}
+
+          {notes.length > 0 && (
+            <>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--faint)', textTransform: 'uppercase',
+                letterSpacing: 0.5, margin: '12px 0 2px' }}>Recent</div>
+              {notes.map((n) => {
+                const body = (
+                  <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                    {n.message}
+                    <span style={{ color: 'var(--faint)', marginLeft: 6 }}>· {fmtDate(n.createdAt)}</span>
+                  </div>
+                )
+                return n.link ? (
+                  // if a notification has a link, clicking it jumps there and shuts the dropdown
+                  <NavLink key={n.id} to={n.link} onClick={() => setOpen(false)}
+                    style={{ display: 'block', borderTop: '1px solid var(--line)', padding: '10px 0' }}>
+                    {body}
+                  </NavLink>
+                ) : (
+                  <div key={n.id} style={{ borderTop: '1px solid var(--line)', padding: '10px 0' }}>
+                    {body}
+                  </div>
+                )
+              })}
+            </>
+          )}
         </div>
       )}
     </div>

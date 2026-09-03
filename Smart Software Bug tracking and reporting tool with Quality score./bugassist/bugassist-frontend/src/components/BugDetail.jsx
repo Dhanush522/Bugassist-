@@ -10,6 +10,9 @@ import {
 } from './ui'
 import { STATUSES } from '../constants'
 
+// The big bug popup, does a load of the requirements at once: Essential 9 (status),
+// 10 (comments), 11 (mark duplicate), 12 (the whole triage tab - priority, dup contrast,
+// dev suggestions), plus Desirable 2 (activity timeline) and Desirable 4 (the "why" reasons).
 export default function BugDetail({ bugId, onClose, onChanged }) {
   const { user } = useAuth()
   const { push } = useToast()
@@ -22,20 +25,20 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
   const [summarising, setSummarising] = useState(false)
   const [qualityInfo, setQualityInfo] = useState(null)
 
-  // split so the ui never shows a control the backend would 403 on
+  // Essential 2: work these out up front so I never render a button the backend would 403 on
   const isManager = user.role === 'ADMIN' || user.role === 'PROJECT_MANAGER'  // can assign devs
   const isDev = user.role === 'DEVELOPER' || user.role === 'ADMIN'            // status/comment/related/request-info/external-link
-  const isAdmin = user.role === 'ADMIN'                                       // can mark duplicate
-  const canManage = isManager || isDev                                       // sees the triage panel at all
+  const isAdmin = user.role === 'ADMIN'                                       // the only one who can mark a duplicate
+  const canManage = isManager || isDev                                       // gets to see the triage tab at all
 
   const load = () => bugsApi.get(bugId).then(setBug).catch((e) => { push(apiError(e), 'bad'); onClose() })
 
   useEffect(() => { load() }, [bugId])
   useEffect(() => { bugsApi.quality(bugId).then(setQualityInfo).catch(() => {}) }, [bugId])
   useEffect(() => {
-    // only fetch triage data when the tab is opened and we don't already have it
-    // (refresh() sets triage back to null so this re-runs after an update)
-    // on failure we still set triage to something non-null so we don't loop retrying forever
+    // Essential 12: only load the triage data once they actually open that tab and I don't
+    // already have it (refresh() nulls triage so this runs again after a change).
+    // if it fails I still set triage to something non-null, otherwise it'd retry forever
     if (tab === 'triage' && canManage && !triage) {
       bugsApi.triage(bugId).then(setTriage).catch((e) => { setTriage({ failed: true }); push(apiError(e), 'bad') })
       if (isManager) usersApi.developers().then(setDevelopers).catch(() => {})
@@ -102,7 +105,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
     return <Modal title="Loading…" onClose={onClose}><Spinner /></Modal>
   }
 
-  // only devs/admins can flip status, so pm and reporter just get Close
+  // Essential 9: only devs/admins get the status buttons - a PM or reporter just sees Close
   const foot = (
     <>
       <button className="btn" onClick={onClose}>Close</button>
@@ -234,6 +237,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
                     </span>
                   )}
                 </div>
+                {/* Desirable 4: the "Why:" line - I show the actual rule reasons, not just the number */}
                 <div className="reason"><b>Why:</b> {triage.priority.reasons.length ? triage.priority.reasons.join('; ') : 'No strong signals — defaults to Low'}.</div>
                 {triage.deinflation && (
                   <div className="reason" style={{ marginTop: 8 }}>
@@ -275,6 +279,8 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
               </div>
               )}
 
+              {/* Essential 11/12 + Desirable 4: not just a similarity score - a why-same /
+                  why-different breakdown and a recommendation for each suspected duplicate */}
               <div className="card">
                 <b style={{ fontSize: 14 }}>Contrastive duplicate triage</b>
                 <div style={{ fontSize: 12, color: 'var(--faint)', margin: '4px 0 6px' }}>
@@ -348,6 +354,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
         </div>
       )}
 
+      {/* Essential 10: comments thread */}
       {tab === 'comments' && (
         <div>
           {(bug.comments || []).length === 0 && <div style={{ color: 'var(--faint)', fontSize: 13, marginBottom: 12 }}>No comments yet.</div>}
@@ -380,7 +387,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
   )
 }
 
-// picks an icon/colour for a timeline entry based on keywords in the activity text
+// Desirable 2: pick an icon/colour for a timeline row by sniffing keywords in its text
 function activityStyle(text) {
   const t = (text || '').toLowerCase()
   if (t.includes('report') || t.includes('created') || t.includes('submitted')) return { icon: 'plus', color: 'var(--ok)' }
@@ -409,11 +416,12 @@ function dayKey(iso) {
   return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+// Desirable 2: the activity history timeline on the bug
 function ActivityTimeline({ bug }) {
   const acts = [...(bug.activities || [])].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   if (acts.length === 0) return <div style={{ color: 'var(--faint)', fontSize: 13 }}>No activity recorded yet.</div>
 
-  // bucket activities into day groups, newest day first
+  // group the events by day, newest day at the top
   const groups = []
   for (const a of acts) {
     const k = dayKey(a.createdAt)
@@ -431,7 +439,7 @@ function ActivityTimeline({ bug }) {
         <div key={g.k} style={{ marginBottom: 18 }}>
           <div className="sec-label" style={{ marginBottom: 10 }}>{g.k}</div>
           <div style={{ position: 'relative', paddingLeft: 26 }}>
-            {/* the vertical line connecting timeline dots */}
+            {/* the vertical line running through the timeline dots */}
             <div style={{ position: 'absolute', left: 11, top: 4, bottom: 4, width: 2, background: 'var(--line)' }} />
             {g.items.map((a) => {
               const st = activityStyle(a.text)
@@ -461,6 +469,7 @@ function ActivityTimeline({ bug }) {
   )
 }
 
+// Essential 5: little thumbnail for one piece of evidence - shows the image if it is one
 function AttachmentThumb({ bugId, att, onOpen }) {
   const [url, setUrl] = useState(null)
   const isImg = (att.contentType || '').startsWith('image/')

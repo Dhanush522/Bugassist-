@@ -47,8 +47,8 @@ class MissingInfoParamTest {
             Arguments.of(bug("TECHNICAL", "title"), Set.of("description", "steps", "expected", "actual", "category")),
             Arguments.of(bug("TECHNICAL", "title", "description", "category"), Set.of("steps", "expected", "actual")),
             Arguments.of(bug("TECHNICAL", "title", "description", "steps", "expected", "actual", "category"), Set.of()),
-            Arguments.of(bug("GENERAL"), Set.of("title", "description", "category")),
-            Arguments.of(bug("GENERAL", "title", "description", "category"), Set.of()),
+            Arguments.of(bug("GENERAL"), Set.of("title", "description")),
+            Arguments.of(bug("GENERAL", "title", "description"), Set.of()),
             // GENERAL never requires the technical fields even when they are absent
             Arguments.of(bug("GENERAL", "title", "description", "category", "browser"), Set.of()),
             // null mode is treated as TECHNICAL

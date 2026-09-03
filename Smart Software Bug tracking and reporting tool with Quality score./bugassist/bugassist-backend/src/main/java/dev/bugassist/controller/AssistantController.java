@@ -12,6 +12,7 @@ import java.util.Map;
 
 // Chatbot that answers questions about writing a better bug report.
 // Uses local Ollama when it's on, otherwise falls back to a canned knowledge base. Never touches the report itself.
+// Desirable 1: bug-report help chat box (AI assistant guidance)
 @RestController
 @RequestMapping("/api/assistant")
 public class AssistantController {
@@ -26,6 +27,7 @@ public class AssistantController {
     public record HelpRequest(String question) { }
     public record HelpResponse(String answer, boolean aiGenerated) { }
 
+    // Desirable 1: the actual help-chat endpoint
     @PostMapping("/help")
     public HelpResponse help(@RequestBody HelpRequest req) {
         String question = req.question() == null ? "" : req.question();
@@ -37,8 +39,8 @@ public class AssistantController {
     public record Turn(String role, String content) { }
     public record InterviewRequest(List<Turn> messages) { }
 
-    // Walks a non-technical user through building a report one question at a time,
-    // then hands back a draft to confirm. Needs the AI layer on (Ollama or Grok).
+    // Extra (beyond the brief): walks a non-technical user through building a report one
+    // question at a time, then hands back a draft to confirm. Needs the AI layer on.
     @PostMapping("/report-interview")
     public Map<String, Object> reportInterview(@RequestBody InterviewRequest req) {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -127,7 +129,7 @@ public class AssistantController {
         }
     }
 
-    // fallback when AI is off - just matches keywords against a small hardcoded tip list
+    // Desirable 1 fallback: when AI is off, just match keywords against a small hardcoded tip list
     private String knowledgeBaseAnswer(String question) {
         String q = question.toLowerCase();
         record Tip(List<String> keys, String answer) { }

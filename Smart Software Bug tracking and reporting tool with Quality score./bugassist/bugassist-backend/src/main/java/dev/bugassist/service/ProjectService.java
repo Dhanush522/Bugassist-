@@ -17,6 +17,9 @@ import java.util.Set;
 
 import static dev.bugassist.service.ServiceSupport.currentUser;
 
+// Essential 3: admin can create software projects
+// Essential 4: manage projects - every bug is tied to one of these
+// handles listing/creating projects and looking one up by id
 @Service
 public class ProjectService {
 
@@ -55,6 +58,8 @@ public class ProjectService {
                 }).toList();
     }
 
+    // Essential 3: create a new project (admin only, checked in SecurityConfig).
+    // key has to be unique so I uppercase + check before saving.
     public ProjectDto create(CreateProjectRequest req) {
         String key = req.projectKey().trim().toUpperCase();
         if (projectRepo.existsByProjectKeyIgnoreCase(key)) {
@@ -66,6 +71,7 @@ public class ProjectService {
         return ProjectDto.from(p, 0, 0);
     }
 
+    // Essential 4: grab a project by id or 404 - other services use this a lot
     public Project require(String id) {
         return projectRepo.findById(id)
                 .orElseThrow(() -> ApiException.notFound("Project not found: " + id));

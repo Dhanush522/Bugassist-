@@ -16,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+// Essential 1: this is the heart of my login & registration. Also Extra: OTP email
+// verification + login 2FA, admin-approval onboarding, Google sign-in, password reset.
 // registration needs an email OTP before the account's active; login checks the
 // password then asks for a 2FA email OTP. Falls back to a console code when SMTP's
 // not set up. 2FA can be switched off via bugassist.auth.otp-enabled=false.
@@ -31,36 +33,73 @@ public class AuthService {
     private final AuthenticationManager authManager;
     private final OtpService otpService;
     private final InviteCodeRepository inviteRepo;
+    private final GoogleAuthService googleAuthService;
+    private final NotificationService notificationService;
 
     public AuthService(UserRepository userRepo, PasswordEncoder passwordEncoder,
                        JwtService jwtService, AuthenticationManager authManager,
-                       OtpService otpService, InviteCodeRepository inviteRepo) {
+                       OtpService otpService, InviteCodeRepository inviteRepo,
+                       GoogleAuthService googleAuthService,
+                       NotificationService notificationService) {
         this.userRepo = userRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authManager = authManager;
         this.otpService = otpService;
         this.inviteRepo = inviteRepo;
+        this.googleAuthService = googleAuthService;
+        this.notificationService = notificationService;
     }
 
     // ---- registration ----
+    // Essential 1 (registration) + Extra: admin-approval onboarding.
+    // A new sign-up doesn't get in on its own: the account is created PENDING and admins + PMs
+    // are notified. An admin then assigns a role and emails a company ID; the user finishes with
+    // that company ID + an email code (see finishStart / verifyRegistration).
     public AuthStep register(RegisterRequest req) {
         if (userRepo.existsByEmailIgnoreCase(req.email())) {
             throw ApiException.conflict("An account with that email already exists.");
         }
-        // public sign-ups are ALWAYS reporters - any role the client tries to send is ignored.
-        // Getting a developer/tester account only happens later via a valid company/invite code.
         User user = new User(req.name().trim(), req.email().trim().toLowerCase(),
                 passwordEncoder.encode(req.password()), Role.REPORTER);
         user.setColor(PALETTE[(int) (userRepo.count() % PALETTE.length)]);
         user.setEmailVerified(false);
+        user.setApproved(false);   // waiting for an admin
         userRepo.save(user);
 
-        var ch = otpService.issue(user.getEmail(), OtpPurpose.VERIFY_EMAIL);
-        return AuthStep.otpSent(user.getEmail(), OtpPurpose.VERIFY_EMAIL.name(),
-                "We sent a 6-digit code to " + user.getEmail() + " to verify your account.", ch.devCode());
+        // admins act on this; project managers are informed too but can't issue the company ID
+        notificationService.notifyManagers(
+                "New sign-up awaiting approval: " + user.getName() + " (" + user.getEmail() + ")", "/team");
+
+        return AuthStep.pendingApproval(user.getEmail(),
+                "Thanks for registering! An admin will review your account and email you a company ID. "
+                + "Once you have it, choose \"Finish sign-up\" to activate your account.");
     }
 
+    // ---- finish sign-up: pending user starts with their emailed company ID ----
+    // Extra: company-ID onboarding / admin approval.
+    // validates the company ID, then sends the email verification code they'll submit next.
+    public AuthStep finishStart(FinishRequest req) {
+        String email = req.email().trim().toLowerCase();
+        User user = userRepo.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> ApiException.badRequest("No account with that email. Please register first."));
+        ensureActive(user);
+        if (user.isApproved()) {
+            throw ApiException.badRequest("This account is already active — just sign in.");
+        }
+        String companyId = req.companyId() == null ? "" : req.companyId().trim();
+        InviteCode code = inviteRepo.findByCodeAndUsedFalse(companyId)
+                .orElseThrow(() -> ApiException.badRequest("That company ID is invalid or already used."));
+        if (code.getTargetEmail() != null && !code.getTargetEmail().equalsIgnoreCase(email)) {
+            throw ApiException.badRequest("That company ID was issued for a different account.");
+        }
+        var ch = otpService.issue(email, OtpPurpose.VERIFY_EMAIL);
+        return AuthStep.otpSent(email, OtpPurpose.VERIFY_EMAIL.name(),
+                "We sent a 6-digit code to " + email + " to finish activating your account.", ch.devCode());
+    }
+
+    // Extra: OTP email verification - checks the emailed code, redeems the company ID,
+    // and only then flips the account to active with its real role.
     @Transactional
     public AuthStep verifyRegistration(VerifyRequest req) {
         otpService.verify(req.email(), OtpPurpose.VERIFY_EMAIL, req.code());
@@ -69,29 +108,71 @@ public class AuthService {
         ensureActive(user);
         user.setEmailVerified(true);
 
-        // a company ID (if given) bumps the user up to developer/tester
+        // a pending sign-up MUST redeem the company ID an admin emailed them - that's what
+        // sets their role and flips the account to approved/active
         String companyId = req.companyId() == null ? "" : req.companyId().trim();
+        if (!user.isApproved() && companyId.isEmpty()) {
+            throw ApiException.badRequest("A company ID is required to finish signing up. "
+                    + "Check the email your admin sent you.");
+        }
         if (!companyId.isEmpty()) {
             InviteCode code = inviteRepo.findByCodeAndUsedFalse(companyId)
                     .orElseThrow(() -> ApiException.badRequest("That company ID is invalid or already used."));
+            if (code.getTargetEmail() != null && !code.getTargetEmail().equalsIgnoreCase(user.getEmail())) {
+                throw ApiException.badRequest("That company ID was issued for a different account.");
+            }
             // claim it atomically - if a concurrent signup grabbed it first, claimed==0 and we bail,
-            // so a single-use code can never upgrade two accounts
+            // so a single-use code can never activate two accounts
             if (inviteRepo.claim(companyId, user.getEmail()) == 0) {
                 throw ApiException.badRequest("That company ID is invalid or already used.");
             }
             user.setRole(code.getRole());
             user.setSpecialty(code.getSpecialty());
+            user.setApproved(true);   // company ID redeemed => account is now active
         }
         userRepo.save(user);
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
     }
 
+    // ---- Google sign-in ----
+    // Extra: Google sign-in.
+    // verifies the Google ID token, then signs in an existing user or creates a fresh
+    // REPORTER account for that Google email. No password step / no 2FA - Google already
+    // proved they own the email.
+    public AuthStep googleSignIn(String idToken) {
+        GoogleAuthService.GoogleUser g = googleAuthService.verify(idToken);
+        User user = userRepo.findByEmailIgnoreCase(g.email()).orElse(null);
+        if (user == null) {
+            user = new User(g.name(), g.email(),
+                    passwordEncoder.encode(java.util.UUID.randomUUID().toString()), Role.REPORTER);
+            user.setColor(PALETTE[(int) (userRepo.count() % PALETTE.length)]);
+            user.setEmailVerified(true);
+            user.setApproved(true);   // Google already verified them - no admin approval needed
+            userRepo.save(user);
+        } else {
+            ensureActive(user);
+            if (!user.isEmailVerified()) {
+                user.setEmailVerified(true);
+                userRepo.save(user);
+            }
+        }
+        return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
+    }
+
     // ---- login (password, then 2FA) ----
+    // Essential 1 (login) + Extra: login 2FA. check the password first, then if 2FA's on
+    // I fire off an email code instead of handing back a token straight away.
     public AuthStep login(LoginRequest req) {
         authManager.authenticate(
                 new UsernamePasswordAuthenticationToken(req.email().trim().toLowerCase(), req.password()));
         User user = userRepo.findByEmailIgnoreCase(req.email().trim())
                 .orElseThrow(() -> ApiException.notFound("User not found"));
+
+        // a pending sign-up can't log in the normal way - they activate via the company ID flow
+        if (!user.isApproved()) {
+            throw ApiException.forbidden("Your account is awaiting admin approval. You'll get a company "
+                    + "ID by email — use \"Finish sign-up\" once it arrives.");
+        }
 
         // gotta verify email before anything else
         if (!user.isEmailVerified()) {
@@ -108,6 +189,7 @@ public class AuthService {
         return AuthStep.authenticated(jwtService.generateToken(user), UserDto.from(user));
     }
 
+    // Extra: login 2FA - second step. code checks out => here's your token.
     public AuthStep verifyLogin(VerifyRequest req) {
         otpService.verify(req.email(), OtpPurpose.LOGIN_2FA, req.code());
         User user = userRepo.findByEmailIgnoreCase(req.email().trim())
@@ -118,6 +200,7 @@ public class AuthService {
     }
 
     // ---- forgot / reset password ----
+    // Extra: password reset. email a reset code, but stay vague about whether the account exists.
     public AuthStep forgotPassword(ForgotPasswordRequest req) {
         String email = req.email().trim().toLowerCase();
         String message = "If an account exists for " + req.email()
@@ -130,6 +213,7 @@ public class AuthService {
         return AuthStep.otpSent(req.email(), OtpPurpose.RESET_PASSWORD.name(), message, ch.devCode());
     }
 
+    // Extra: password reset - code good => set the new BCrypt hash and log them in.
     public AuthStep resetPassword(ResetPasswordRequest req) {
         otpService.verify(req.email(), OtpPurpose.RESET_PASSWORD, req.code());
         User user = userRepo.findByEmailIgnoreCase(req.email().trim())
@@ -144,6 +228,7 @@ public class AuthService {
     }
 
     // ---- resend a code ----
+    // Extra: OTP - just re-issues a code if they didn't get the first one.
     public AuthStep resend(ResendRequest req) {
         OtpPurpose purpose;
         try {

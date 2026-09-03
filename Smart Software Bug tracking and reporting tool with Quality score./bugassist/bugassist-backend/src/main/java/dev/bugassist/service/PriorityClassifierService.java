@@ -15,6 +15,7 @@ import java.util.*;
 // Naive Bayes priority classifier trained on a labelled dataset, written from scratch
 // so there's no ML library dependency. Precision/recall checked in PriorityEvaluationTest.
 // Sits alongside the rule engine as the data-driven alternative - rules stay the default.
+// Optional (stretch): ML / advanced text analysis (Naive-Bayes priority classifier)
 @Service
 public class PriorityClassifierService {
 
@@ -73,7 +74,7 @@ public class PriorityClassifierService {
         trained = !examples.isEmpty();
     }
 
-    // predicts a priority, confidence comes from a softmax over the class scores
+    // Optional (stretch): predicts a priority, confidence comes from a softmax over the class scores
     public Prediction predict(String text) {
         if (!trained) return new Prediction(Priority.LOW, 0);
         List<String> tokens = nlp.tokenize(text);

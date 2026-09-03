@@ -5,7 +5,8 @@ import { useToast } from '../context/ToastContext'
 import BugDetail from '../components/BugDetail'
 import { Avatar, PriorityPill, Spinner, STATUS_LABEL } from '../components/ui'
 
-// left-to-right column order on the board
+// Essential 9: the kanban board. Drag a card into another column and it fires the status
+// update. Columns left-to-right follow the status workflow order.
 const COLUMNS = ['NEW', 'TRIAGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']
 
 export default function Board() {
@@ -18,13 +19,14 @@ export default function Board() {
   const load = () => bugsApi.list().then(setBugs).catch((e) => push(apiError(e), 'bad'))
   useEffect(() => { load() }, [])
 
+  // Essential 9: card dropped on a column -> push the new status to the backend
   const drop = async (status) => {
     setOver(null)
     const id = dragId
     setDragId(null)
     if (!id) return
     const bug = bugs.find((b) => b.id === id)
-    if (!bug || bug.status === status) return   // dropped back in the same column, nothing to do
+    if (!bug || bug.status === status) return   // dropped back where it started, so don't bother
     try {
       await bugsApi.updateStatus(id, status)
       push(`Moved to ${STATUS_LABEL[status]}`, 'info')

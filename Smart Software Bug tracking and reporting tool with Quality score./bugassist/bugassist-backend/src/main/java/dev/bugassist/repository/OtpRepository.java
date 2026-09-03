@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
+// Extra (OTP verification + 2FA): finds the live code for an email/purpose and burns old ones.
 public interface OtpRepository extends JpaRepository<OtpToken, String> {
 
     // latest unused code for this email + purpose combo

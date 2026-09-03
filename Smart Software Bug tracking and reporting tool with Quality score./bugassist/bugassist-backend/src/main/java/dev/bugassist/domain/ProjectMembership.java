@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-// confirmed/active membership - rows only show up once the user accepts a change
+// Essential 2 (role/project scoping): confirmed/active membership - rows only show up once the user accepts a change
 // request, so this table is the real source of truth for project membership
 @Entity
 @Table(name = "project_memberships",

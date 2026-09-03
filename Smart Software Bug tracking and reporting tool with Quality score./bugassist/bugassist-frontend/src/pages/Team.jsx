@@ -5,8 +5,11 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { Avatar, RoleTag, Spinner } from '../components/ui'
 
+// Essential 2 (+ Extra): the team page. Admin/PM only. Manage each member's role/specialty,
+// block/remove them, plus my Extra bits - approve pending sign-ups and hand out company IDs.
 const SPECIALTIES = ['Frontend', 'Backend', 'Full-stack', 'QA / Testing']
 
+// Essential 2: one person's card with the role/specialty/block/remove controls
 function MemberCard({ m, canManage, roleOptions, onRemove, onBlockToggle, onRole, onSpecialty }) {
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, opacity: m.blocked ? 0.75 : 1 }}>
@@ -58,21 +61,72 @@ function MemberCard({ m, canManage, roleOptions, onRemove, onBlockToggle, onRole
   )
 }
 
+// Extra (pending approvals): a card for someone who registered and is waiting for an admin
+// to give them a role + email a company id. Each one keeps its own role/specialty pick.
+function PendingCard({ u, isAdmin, onApprove }) {
+  const [role, setRole] = useState('DEVELOPER')
+  const [specialty, setSpecialty] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const approve = async () => {
+    setBusy(true)
+    try { await onApprove(u, role, specialty) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Avatar user={u} size={42} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b style={{ fontSize: 14 }}>{u.name}</b>
+          <div style={{ fontSize: 11.5, color: 'var(--faint)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
+          <div style={{ marginTop: 6 }}>
+            <span className="chip" style={{ fontSize: 11, background: 'var(--warn)', color: '#fff' }}>Pending approval</span>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+        <select className="inp" style={{ padding: '4px 8px', fontSize: 12 }} value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="REPORTER">Reporter</option>
+          <option value="DEVELOPER">Developer</option>
+          <option value="PROJECT_MANAGER">Project Manager</option>
+        </select>
+        <select className="inp" style={{ padding: '4px 8px', fontSize: 12 }} value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+          <option value="">No specialty</option>
+          {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <div style={{ flex: 1 }} />
+        {isAdmin
+          ? (
+            <button className="btn sm pri" onClick={approve} disabled={busy}>
+              {busy ? 'Sending…' : 'Approve & send ID'}
+            </button>
+          )
+          : <span style={{ fontSize: 11.5, color: 'var(--faint)' }}>Only an admin can approve and send the company ID.</span>}
+      </div>
+    </div>
+  )
+}
+
 export default function Team() {
   const { user } = useAuth()
   const { push } = useToast()
   const [team, setTeam] = useState(null)
   const [invites, setInvites] = useState([])
+  const [pending, setPending] = useState([])
   const [role, setRole] = useState('DEVELOPER')
   const [specialty, setSpecialty] = useState('Frontend')
   const [creating, setCreating] = useState(false)
 
   const loadTeam = () => usersApi.team().then(setTeam).catch((e) => push(apiError(e), 'bad'))
   const loadInvites = () => usersApi.listInvites().then(setInvites).catch(() => {})
+  const loadPending = () => usersApi.pending().then(setPending).catch(() => {})
 
   useEffect(() => {
     loadTeam()
     loadInvites()
+    loadPending()
   }, [])
 
   if (team === null) return <Spinner />
@@ -82,14 +136,14 @@ export default function Team() {
 
   const isAdmin = user?.role === 'ADMIN'
   const isManager = isAdmin || user?.role === 'PROJECT_MANAGER'
-  // project managers can't touch admin or other PM accounts, only admins can
+  // Essential 2: a PM can't touch admin or other PM accounts - only an admin can
   const canManage = (m) =>
     isManager && m.id !== user?.id &&
     !(!isAdmin && (m.role === 'ADMIN' || m.role === 'PROJECT_MANAGER'))
-  // same idea for the role dropdown — non-admins never see ADMIN/PROJECT_MANAGER as an option
+  // same deal for the role dropdown - a non-admin never sees ADMIN/PROJECT_MANAGER in the list
   const roleOptions = isAdmin
-    ? ['REPORTER', 'DEVELOPER', 'TESTER', 'PROJECT_MANAGER', 'ADMIN']
-    : ['REPORTER', 'DEVELOPER', 'TESTER']
+    ? ['REPORTER', 'DEVELOPER', 'PROJECT_MANAGER', 'ADMIN']
+    : ['REPORTER', 'DEVELOPER']
 
   const createId = async () => {
     setCreating(true)
@@ -98,6 +152,15 @@ export default function Team() {
       push(`Company ID created: ${c.code}`, 'ok')
       loadInvites()
     } catch (e) { push(apiError(e), 'bad') } finally { setCreating(false) }
+  }
+
+  const approvePending = async (u, chosenRole, chosenSpecialty) => {
+    try {
+      const result = await usersApi.approve(u.id, chosenRole, chosenSpecialty)
+      push(`Approved — company ID ${result.code} emailed to ${u.name}`, 'ok')
+      loadPending()
+      loadInvites()
+    } catch (e) { push(apiError(e), 'bad') }
   }
 
   const copy = (code) => {
@@ -147,19 +210,35 @@ export default function Team() {
 
   return (
     <div style={{ display: 'grid', gap: 22 }}>
-      {/* invite codes — admins/PMs only see this card via the route guard */}
+      {/* Extra: fresh sign-ups waiting for a role. A PM can see the list but only an admin approves. */}
+      {pending.length > 0 && (
+        <div>
+          <div className="sec-label" style={{ marginBottom: 10 }}>
+            Pending approvals <span style={{ color: 'var(--faint)', fontWeight: 500 }}>({pending.length})</span>
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 12 }}>
+            These people registered and are waiting to be assigned a role. Approving one emails them a single-use company ID they use to finish signing up.
+          </div>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(320px,1fr))' }}>
+            {pending.map((u) => (
+              <PendingCard key={u.id} u={u} isAdmin={isAdmin} onApprove={approvePending} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Extra (company IDs): only admins/PMs ever reach this page thanks to the route guard */}
       <div className="card">
         <div className="sec-label">Create a company ID</div>
         <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 12 }}>
           Generate a single-use company ID and share it with a new hire. When they sign up and enter it,
-          they automatically join as a developer or tester with the specialty you choose.
+          they automatically join as a developer with the specialty you choose.
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field" style={{ margin: 0 }}>
             <label>Role</label>
             <select className="inp" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="DEVELOPER">Developer</option>
-              <option value="TESTER">Tester</option>
             </select>
           </div>
           <div className="field" style={{ margin: 0 }}>
@@ -200,7 +279,7 @@ export default function Team() {
         )}
       </div>
 
-      {/* one section per project, listing everyone in it regardless of role */}
+      {/* one block per project, listing everyone on it whatever their role */}
       {projects.map((p) => (
         <div key={p.projectId}>
           <div className="sec-label" style={{ marginBottom: 10 }}>
@@ -217,7 +296,7 @@ export default function Team() {
         </div>
       ))}
 
-      {/* leftover users not attached to any project yet */}
+      {/* anyone not on a project yet ends up down here */}
       <div>
         <div className="sec-label" style={{ marginBottom: 10 }}>
           Unassigned <span style={{ color: 'var(--faint)', fontWeight: 500 }}>({unassigned.length})</span>

@@ -6,6 +6,8 @@ import { useToast } from '../context/ToastContext'
 import { Avatar, RoleTag } from '../components/ui'
 import { CATEGORIES } from '../constants'
 
+// Extra: my own profile page - edit name/bio/experience, and (devs/testers only) pick
+// skills. The skills feed the triage dev-suggestions, so it's worth setting.
 export default function Profile() {
   const { user, updateUser } = useAuth()
   const { push } = useToast()
@@ -43,7 +45,7 @@ export default function Profile() {
 
   return (
     <div style={{ maxWidth: 720, display: 'grid', gap: 18 }}>
-      {/* avatar + name/email/role, read-only */}
+      {/* top card - avatar, name, email, role. just display, nothing editable here */}
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Avatar user={user} size={56} />
@@ -58,7 +60,7 @@ export default function Profile() {
         </div>
       </div>
 
-      {/* name/bio/experience form, saved separately from skills below */}
+      {/* name/bio/experience - has its own Save, kept separate from the skills card below */}
       <div className="card">
         <div className="sec-label">Your details</div>
         <div className="field">
@@ -82,7 +84,7 @@ export default function Profile() {
         </button>
       </div>
 
-      {/* only devs/testers pick skills, reporters don't need this */}
+      {/* skills picker - only devs/testers see this, a reporter has no use for it */}
       {isTech && (
         <div className="card">
           <div className="sec-label">Skills</div>

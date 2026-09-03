@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 // Free and local - only kicks in when the flag's on and a model's actually available,
 // otherwise falls back to plain TF-IDF. Vectors could later be persisted via pgvector
 // for ANN search, but that's not required - embeddings are just computed on demand here.
+// Optional (stretch): ML / embeddings for duplicate detection
 @Service
 public class EmbeddingService {
 

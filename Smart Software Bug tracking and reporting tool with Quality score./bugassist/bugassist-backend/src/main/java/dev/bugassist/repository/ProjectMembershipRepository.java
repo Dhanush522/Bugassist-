@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
+// Essential 2 (project scoping): who's a member of what - drives the team view and role-scoping.
 public interface ProjectMembershipRepository extends JpaRepository<ProjectMembership, String> {
     List<ProjectMembership> findByUser(User user);
     List<ProjectMembership> findByProject(Project project);

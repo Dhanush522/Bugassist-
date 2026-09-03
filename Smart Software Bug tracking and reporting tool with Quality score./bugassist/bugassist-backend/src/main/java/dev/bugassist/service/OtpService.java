@@ -13,6 +13,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+// Extra: OTP email verification + login 2FA (also ties into Optional: email notifications).
 // Handles OTP codes for email verification and login 2FA - 6 digits, hashed at rest,
 // expire after 5 min, single-use, locked out after 5 wrong attempts.
 @Service
@@ -40,6 +41,7 @@ public class OtpService {
     /** A generated challenge. {@code devCode} is non-null only in dev mode (no SMTP). */
     public record Challenge(String email, OtpPurpose purpose, String devCode) { }
 
+    // Extra: OTP - make a 6-digit code, save only its hash, and mail it out.
     /** Create a code, store its hash, and email it (or log it in dev). */
     @Transactional
     public Challenge issue(String email, OtpPurpose purpose) {
@@ -66,6 +68,7 @@ public class OtpService {
         return new Challenge(email, purpose, mailService.isRealDelivery() ? null : code);
     }
 
+    // Extra: OTP - check the code they typed. expiry, too-many-tries and wrong-code all bail here.
     /** Verify a submitted code. Throws a clear ApiException on any failure. */
     public void verify(String email, OtpPurpose purpose, String code) {
         OtpToken token = otpRepo

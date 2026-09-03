@@ -4,6 +4,10 @@ import { apiError } from '../api/client'
 import { useToast } from '../context/ToastContext'
 import { Icon, Avatar, Spinner } from '../components/ui'
 
+// Desirable 3: the analytics page - resolution time, duplicate/missing-info rates, fix
+// rate by priority, bugs by category, dev workload, and per-bug timing (managers only).
+
+// one KPI tile at the top
 function Stat({ k, v, foot, icon, color }) {
   return (
     <div className="stat">
@@ -20,7 +24,7 @@ export default function Analytics() {
   const [a, setA] = useState(null)
   const [error, setError] = useState(null)
 
-  // pulled out so the Retry button can re-run it
+  // pulled into its own function so the Retry button can just call it again
   const load = () => {
     setError(null)
     statsApi.analytics().then(setA).catch((e) => {
@@ -32,7 +36,7 @@ export default function Analytics() {
 
   useEffect(() => { load() }, [])
 
-  // if the fetch blew up, don't spin forever — show the error with a way to retry
+  // if the fetch died, don't just spin forever - show the error and a Retry button
   if (error) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
@@ -104,7 +108,7 @@ export default function Analytics() {
         </table>
       </div>
 
-      {/* only managers get per-bug timing back from the API, everyone else gets an empty array */}
+      {/* only managers get the per-bug timing from the API - everyone else just gets [] here */}
       {a.bugTimes && a.bugTimes.length > 0 && (
         <div className="card" style={{ marginTop: 20 }}>
           <h3 style={{ fontSize: 15, marginBottom: 14 }}>Time per bug</h3>

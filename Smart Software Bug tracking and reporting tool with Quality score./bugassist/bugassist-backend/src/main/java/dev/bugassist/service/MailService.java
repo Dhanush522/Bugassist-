@@ -8,8 +8,10 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+// Optional (stretch): email notifications - also the delivery arm of my Extra OTP/2FA.
 // sends OTP emails when SMTP's configured, otherwise just logs them to console so
-// verification/2FA still works locally with no mail server set up.
+// verification/2FA still works locally with no mail server set up. handy - I can test
+// the whole flow on my laptop with no real mail server.
 @Service
 public class MailService {
 

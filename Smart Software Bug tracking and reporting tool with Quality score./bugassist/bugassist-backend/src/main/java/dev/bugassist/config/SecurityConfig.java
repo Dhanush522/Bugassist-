@@ -27,6 +27,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
+// Essential 1 + Essential 2: my whole security setup lives here - BCrypt for passwords,
+// stateless JWT, and the URL rules that lock endpoints down by role.
+// @EnableMethodSecurity so I can also do @PreAuthorize checks on individual methods.
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -48,6 +51,7 @@ public class SecurityConfig {
                 .orElseThrow(() -> new UsernameNotFoundException("No user with email " + email));
     }
 
+    // Essential 1: BCrypt so I never store plain passwords - it salts + hashes for me.
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -66,6 +70,8 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
+    // Essential 2: the actual access rules. public auth endpoints are open, everything
+    // else needs a login, and project writes are manager-only. my JWT filter runs first.
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -78,7 +84,8 @@ public class SecurityConfig {
                         "/api/auth/login", "/api/auth/register",
                         "/api/auth/register/verify", "/api/auth/login/verify",
                         "/api/auth/resend", "/api/auth/forgot-password",
-                        "/api/auth/reset-password").permitAll()
+                        "/api/auth/reset-password", "/api/auth/google",
+                        "/api/auth/finish").permitAll()
                 .requestMatchers("/error").permitAll()
                 // project management + membership writes are manager-only (ADMIN or PROJECT_MANAGER);
                 // PROJECT_MANAGER privilege limits are enforced in the service layer.

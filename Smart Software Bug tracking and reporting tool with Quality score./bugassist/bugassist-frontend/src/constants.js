@@ -1,4 +1,5 @@
-// dropdown options for the report form - keep these in sync with the backend enums or validation breaks
+// Essential 5: the dropdown options for the report form. Have to keep these matching the
+// backend enums or validation blows up - learned that the hard way.
 export const CATEGORIES = [
   'UI/Frontend', 'API/Backend', 'Database', 'Authentication',
   'Performance', 'Security', 'Payments', 'Mobile', 'Other',

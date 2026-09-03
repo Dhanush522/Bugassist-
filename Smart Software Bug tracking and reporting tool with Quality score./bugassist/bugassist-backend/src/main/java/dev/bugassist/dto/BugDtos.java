@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 import java.util.List;
 
+// all the request/response shapes for the bug API in one place - the report form,
+// the quality breakdown, the triage bundle, the interview, etc.
+// Essential 5: structured bug reporting (the create-report payload + full bug view)
 public class BugDtos {
 
     // payload for creating a bug - enum fields just come in as strings, mapped loosely
@@ -25,7 +28,10 @@ public class BugDtos {
             // "GENERAL" or "TECHNICAL" (default) form mode
             String reportMode,
             // true = skip the recommended-fields nudge; required fields still block submission
-            boolean acknowledgeRecommended) { }
+            boolean acknowledgeRecommended,
+            // live preview only: reporter has picked a screenshot/file but not uploaded it yet,
+            // so the evidence rule can light up on screen before submit
+            boolean hasEvidence) { }
 
     public record CommentRequest(@NotBlank String text) { }
 
@@ -95,13 +101,15 @@ public class BugDtos {
         }
     }
 
-    // one row of the quality score breakdown
+    // one row of the quality score breakdown (passed tells the UI to tick or cross it)
+    // Essential 7: bug report quality score (the live per-rule checklist)
     public record QualityRuleDto(String key, String label, int points, boolean passed) { }
 
     public record QualityDto(int score, String grade, int earned, int max, String ruleset, List<QualityRuleDto> rules) { }
 
     public record FieldDto(String key, String label) { }
 
+    // Essential 12: duplicate detection (a candidate + how similar it is)
     public record DuplicateMatchDto(BugSummaryDto bug, int similarity) { }
 
     public record BugSummaryDto(String id, String reference, String title, String status) {
@@ -112,8 +120,10 @@ public class BugDtos {
         }
     }
 
+    // Essential 12: priority classification. reasons = Desirable 4 (why this priority)
     public record PriorityDto(String level, int points, List<String> reasons) { }
 
+    // Essential 12: developer suggestion. reasons = Desirable 4 (why this dev)
     public record DeveloperSuggestionDto(UserDto developer, int score, long openLoad,
                                          List<String> reasons, boolean skillMatch, int confidence) { }
 
@@ -128,12 +138,14 @@ public class BugDtos {
     public record FieldDiffDto(String label, String valueThis, String valueOther, boolean same) { }
 
     // compares this bug against one other candidate duplicate
+    // Essential 12 + Desirable 4: contrastive triage (why same / why different, with a reason)
     public record ContrastiveDto(BugSummaryDto other, int similarity,
                                  List<String> whySame, List<String> whyDifferent,
                                  List<FieldDiffDto> fields,
                                  String recommendation, String recommendationReason, int confidence) { }
 
     // all the triage info for one bug, bundled together
+    // Essential 12: rule-based triage engine (priority + duplicates + dev suggestion, all in one)
     public record TriageDto(PriorityDto priority,
                             DeinflationDto deinflation,
                             List<DeveloperSuggestionDto> suggestions,
@@ -142,6 +154,7 @@ public class BugDtos {
                             List<ContrastiveDto> contrasts) { }
 
     // ---- adaptive interview ----
+    // Extra (beyond the brief): follow-up interview that chases missing detail after submit
     public record InterviewQuestionDto(String topic, String question, int importance, String category) { }
 
     public record InterviewDto(String category, List<InterviewQuestionDto> questions) { }
@@ -152,6 +165,7 @@ public class BugDtos {
     public record SummaryDto(String summary, boolean aiGenerated) { }
 
     // sent back when a bug submission is missing required fields
+    // Essential 6: missing-information check (required blocks, recommended just nudge)
     public record MissingInfoResponse(List<FieldDto> missingRequired,
                                       List<FieldDto> missingRecommended) { }
 }

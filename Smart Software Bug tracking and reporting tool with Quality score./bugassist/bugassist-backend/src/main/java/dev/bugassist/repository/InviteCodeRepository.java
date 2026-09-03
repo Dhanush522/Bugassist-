@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+// Extra (company-ID onboarding): stores the single-use company IDs and does the atomic claim.
 public interface InviteCodeRepository extends JpaRepository<InviteCode, String> {
     Optional<InviteCode> findByCodeAndUsedFalse(String code);
     List<InviteCode> findAllByOrderByCreatedAtDesc();

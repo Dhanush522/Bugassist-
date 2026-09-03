@@ -9,10 +9,13 @@ import { useAuth } from '../context/AuthContext'
 import { Modal } from '../components/Modal'
 import { Icon, Spinner, RoleTag, fmtDate } from '../components/ui'
 
+// Essential 3/4: the projects page - cards for each project, create-project modal, and
+// (managers) a manage-members modal. Clicking a card jumps to that project's bugs.
 export default function Projects() {
   const { push } = useToast()
   const { user } = useAuth()
-  const isAdmin = user?.role === 'ADMIN'
+  // admins AND project managers can manage a project's members
+  const isManager = user?.role === 'ADMIN' || user?.role === 'PROJECT_MANAGER'
   const navigate = useNavigate()
   const [projects, setProjects] = useState(null)
   const [show, setShow] = useState(false)
@@ -67,7 +70,7 @@ export default function Projects() {
                 )}
               </span>
             </div>
-            {isAdmin && (
+            {isManager && (
               <button className="btn ghost sm" style={{ marginTop: 12, width: '100%', justifyContent: 'center' }}
                 onClick={(e) => { e.stopPropagation(); setManage(p) }}>
                 <Icon name="users" size={14} />Manage members
@@ -77,7 +80,7 @@ export default function Projects() {
         ))}
       </div>
 
-      {isAdmin && manage && (
+      {isManager && manage && (
         <MembersModal project={manage} onClose={() => setManage(null)} push={push} />
       )}
 
@@ -106,6 +109,8 @@ export default function Projects() {
   )
 }
 
+// Essential 2/3/4 (+ Extra): manager modal (admin or project manager) to add/remove people on
+// a project. Changes don't apply straight away - they go out as requests the user confirms in their bell.
 function MembersModal({ project, onClose, push }) {
   const [data, setData] = useState(null)          // holds both members and pending requests
   const [users, setUsers] = useState([])

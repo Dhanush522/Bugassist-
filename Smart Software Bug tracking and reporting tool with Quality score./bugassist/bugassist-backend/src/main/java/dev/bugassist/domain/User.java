@@ -10,6 +10,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+// Essential 1 + 2: my user account. implements Spring's UserDetails so login and the role
+// checks read straight off this. also carries the Extra flags - emailVerified, approved,
+// blocked, gibberish strikes, soft-delete.
 @Entity
 @Table(name = "users")
 public class User implements UserDetails {
@@ -63,6 +66,10 @@ public class User implements UserDetails {
     // soft-delete - true means hidden from lists and login is blocked
     private Boolean deleted;
 
+    // admin-approval gate for new sign-ups: false = waiting for an admin to assign a role and
+    // send a company ID. null (legacy/seeded/Google users) counts as approved.
+    private Boolean approved;
+
     public User() { }
 
     public User(String name, String email, String password, Role role) {
@@ -73,6 +80,8 @@ public class User implements UserDetails {
     }
 
     // --- UserDetails ---
+    // Essential 2: this is where my role turns into a Spring authority ("ROLE_ADMIN" etc)
+    // so hasRole(...) and @PreAuthorize actually have something to check.
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
@@ -114,4 +123,7 @@ public class User implements UserDetails {
     public void setGibberishStrikes(int n) { this.gibberishStrikes = n; }
     public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
+    // only an explicit false means "still waiting for admin approval"
+    public boolean isApproved() { return !Boolean.FALSE.equals(approved); }
+    public void setApproved(boolean approved) { this.approved = approved; }
 }

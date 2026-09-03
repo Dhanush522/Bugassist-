@@ -11,6 +11,8 @@ import java.util.List;
 // duplicates, interview topics), this just rewords already-chosen text more naturally.
 // Talks to a local Ollama model so it's free, off by default, and always has a fallback
 // if Ollama isn't running.
+// Desirable 1: the model behind the bug-report help chat box (assist() below)
+// Extra (beyond the brief): also naturalises interview questions + summarises reports
 @Service
 public class AiTextService {
 
@@ -100,7 +102,7 @@ public class AiTextService {
         return s.length() <= MAX_INPUT_CHARS ? s : s.substring(0, MAX_INPUT_CHARS);
     }
 
-    // answers free-text questions about writing a better bug report - just guides,
+    // Desirable 1: answers free-text questions about writing a better bug report - just guides,
     // never writes the report itself. Falls back to the canned KB when AI's off.
     public String assist(String question, String fallback) {
         if (!isEnabled() || question == null || question.isBlank()) return fallback;

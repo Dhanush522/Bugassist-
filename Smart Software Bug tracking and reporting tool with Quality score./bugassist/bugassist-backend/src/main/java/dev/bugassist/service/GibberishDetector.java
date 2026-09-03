@@ -3,6 +3,7 @@ package dev.bugassist.service;
 // Catches keyboard-mashed placeholder text (e.g. "dhfjdhgjdhjgdg") that a plain
 // non-empty check would let through. Uses a per-word vowel-ratio / consonant-run
 // heuristic instead of a dictionary lookup.
+// Extra (beyond the brief): gibberish/placeholder blocking
 public final class GibberishDetector {
 
     private GibberishDetector() { }
@@ -44,8 +45,15 @@ public final class GibberishDetector {
         return vr >= 0.15 && vr <= 0.85;               // implausible vowel ratio -> gibberish
     }
 
-    // true if there's enough text to judge (3+ words) and most of it reads as junk
+    // Extra: true if the text reads as junk. Two ways to trip it:
+    //   1. a single long keyboard-mash token like "dhfjdhgjdhjgdg" (8+ letters, unreadable), or
+    //   2. enough words (2+) where most of them read as junk.
     public static boolean looksGibberish(String text, double threshold) {
-        return wordCount(text) >= 3 && coherence(text) < threshold;
+        if (text == null) return false;
+        for (String raw : text.toLowerCase().split("\\s+")) {
+            String w = raw.replaceAll("[^a-z]", "");
+            if (w.length() >= 8 && !readable(w)) return true;   // one long mash is enough
+        }
+        return wordCount(text) >= 2 && coherence(text) < threshold;
     }
 }

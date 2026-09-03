@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 // single source of truth for project visibility - admins see everything, everyone
 // else only sees projects they're a confirmed member of. Used by BugService,
 // ProjectService and DashboardService so it's enforced consistently, not just in the UI.
+// Extra (beyond the brief): project-scoped access (who can see which bugs/projects)
 @Service
 public class MembershipQueryService {
 

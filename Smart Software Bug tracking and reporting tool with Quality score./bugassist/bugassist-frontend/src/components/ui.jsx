@@ -1,4 +1,6 @@
-// small reusable bits (icons, pills, avatar etc) used all over the app
+// my grab-bag of little shared bits - icons, role/status/priority pills, avatars, the
+// quality ring (Essential 7) etc. Nearly every page imports something out of here so I
+// wasn't copy-pasting the same SVGs and pill markup everywhere.
 
 export function Icon({ name, size = 17 }) {
   const p = {
@@ -67,10 +69,12 @@ export function StatusPill({ status }) {
   return <span className={`pill s-${s}`}>{STATUS_LABEL[status] || status}</span>
 }
 
+// Essential 7: green/teal/amber/red for the quality score, same thresholds everywhere
 export function qualityColor(score) {
   return score >= 85 ? 'var(--ok)' : score >= 65 ? 'var(--teal)' : score >= 45 ? 'var(--warn)' : 'var(--bad)'
 }
 
+// Essential 7: the circular quality gauge - just an SVG circle I animate the dash offset on
 export function QualityRing({ score, size = 64 }) {
   const color = qualityColor(score)
   const r = (size - 8) / 2
@@ -103,6 +107,7 @@ export function Spinner() {
   return <div className="center-load"><div className="spinner" /></div>
 }
 
+// turns an ISO date into "today"/"yesterday"/"3d ago" so lists don't show ugly timestamps
 export function fmtDate(iso) {
   if (!iso) return '—'
   const ts = new Date(iso).getTime()

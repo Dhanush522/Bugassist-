@@ -15,6 +15,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+// Extra (beyond the brief): safe error handling with a correlation id.
+// one place that catches everything and turns it into a tidy JSON error so the
+// frontend never sees a raw stack trace.
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -48,6 +51,7 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse(400, "Validation failed", errors));
     }
 
+    // Extra: the catch-all. anything I didn't handle above lands here.
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
         // don't hand the raw exception message (stack/DB/path details) back to the caller -

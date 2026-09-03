@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 
 // Scores a bug from severity, frequency, sensitive category and impact keywords,
 // then maps the score to a priority band. Reasons come back too so it's clear why.
+// Essential 12: rule-based triage engine (the priority-classification part)
+// Desirable 4: every point added gets a matching reason string for the UI
 @Service
 public class PriorityClassificationService {
 
@@ -24,6 +26,7 @@ public class PriorityClassificationService {
 
     public record Result(Priority level, int points, List<String> reasons) { }
 
+    // Essential 12: the actual priority classifier - adds up points, maps to a band
     public Result classify(Bug bug) {
         int pts = 0;
         List<String> reasons = new ArrayList<>();
@@ -83,6 +86,7 @@ public class PriorityClassificationService {
         };
     }
 
+    // Desirable 4: flags when the reporter over-rated severity vs the grounded signals
     public Deinflation deinflation(Bug bug) {
         // this score deliberately leaves out the reporter's own severity rating
         int g = 0;

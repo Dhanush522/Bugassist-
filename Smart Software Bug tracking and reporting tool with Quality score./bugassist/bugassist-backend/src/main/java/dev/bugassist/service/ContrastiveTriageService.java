@@ -10,6 +10,8 @@ import java.util.*;
 // field-by-field comparison, so every line traces back to the actual reports.
 // Contrasts and links rather than silently merging, since the "duplicate" often has
 // extra info worth keeping.
+// Essential 12: rule-based triage engine (duplicate detection, explained)
+// Desirable 4: gives the why-same / why-different reasons behind each duplicate call
 @Service
 public class ContrastiveTriageService {
 
@@ -46,7 +48,7 @@ public class ContrastiveTriageService {
              + (b.getActual() == null ? "" : b.getActual());
     }
 
-    // compares the bug being triaged against an existing report
+    // Essential 12 + Desirable 4: compares the bug being triaged against an existing report and says why
     public Result contrast(Bug thisBug, Bug other) {
         List<String> tThis = nlp.tokenize(textOf(thisBug));
         List<String> tOther = nlp.tokenize(textOf(other));

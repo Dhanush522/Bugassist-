@@ -3,6 +3,8 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
+// one comment left on a bug by a dev/admin (or the reporter)
+// Essential 10: comments (and dashboard)
 @Entity
 @Table(name = "comments")
 public class Comment {

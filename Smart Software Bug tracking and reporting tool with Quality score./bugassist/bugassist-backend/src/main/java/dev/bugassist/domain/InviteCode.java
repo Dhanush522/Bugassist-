@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-// single-use invite code admin hands out for a dev/tester - entering it at signup
+// Extra (company-ID onboarding): single-use invite code admin hands out for a dev/tester - entering it at signup
 // upgrades the new account to that role + specialty instead of picking a role directly
 @Entity
 @Table(name = "invite_codes")
@@ -27,6 +27,10 @@ public class InviteCode {
 
     private String usedByEmail;
 
+    // when an admin generates a code to approve a specific sign-up, it's bound to that user's
+    // email so only they can redeem it. null = an open code anyone can use.
+    private String targetEmail;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -43,5 +47,7 @@ public class InviteCode {
     public void setUsed(boolean used) { this.used = used; }
     public String getUsedByEmail() { return usedByEmail; }
     public void setUsedByEmail(String usedByEmail) { this.usedByEmail = usedByEmail; }
+    public String getTargetEmail() { return targetEmail; }
+    public void setTargetEmail(String targetEmail) { this.targetEmail = targetEmail; }
     public Instant getCreatedAt() { return createdAt; }
 }

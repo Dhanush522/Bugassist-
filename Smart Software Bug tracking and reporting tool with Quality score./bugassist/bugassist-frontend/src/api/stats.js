@@ -1,3 +1,5 @@
+// The number-crunching endpoints. dashboard -> Essential 10 dashboard cards,
+// analytics -> Desirable 3 analytics page.
 import client from './client'
 
 export const statsApi = {

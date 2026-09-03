@@ -11,6 +11,8 @@ import {
 } from '../components/ui'
 import { STATUSES } from '../constants'
 
+// Essential 8: the searchable, filterable bug list. Search box + status/priority/project
+// dropdowns + "assigned to me", all filtered client-side. Also has the Optional CSV export button.
 export default function BugList() {
   const { user } = useAuth()
   const { push } = useToast()
@@ -29,6 +31,7 @@ export default function BugList() {
   const load = () => {
     bugsApi.list().then(setBugs).catch((e) => push(apiError(e), 'bad'))
   }
+  // Optional (stretch): grab the CSV blob and force a download
   const exportCsv = async () => {
     try {
       const blob = await bugsApi.exportCsv()
@@ -45,6 +48,7 @@ export default function BugList() {
 
   if (bugs === null) return <Spinner />
 
+  // Essential 8: run every active filter + the search text over the list, newest first
   const filtered = bugs.filter((b) => {
     if (group === 'open' && ['RESOLVED', 'CLOSED', 'DUPLICATE'].includes(b.status)) return false
     if (group === 'resolved' && !['RESOLVED', 'CLOSED'].includes(b.status)) return false

@@ -6,7 +6,8 @@ import dev.bugassist.exception.ApiException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-// grab-bag of small helpers shared across services
+// grab-bag of small helpers shared across services (roles, enum parsing, current user)
+// Extra (beyond the brief): the role/manager guards that back project-scoped access
 @Component
 public final class ServiceSupport {
 

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 // metadata for an uploaded screenshot or file
+// Essential 5: structured bug reporting (screenshot / file-evidence upload)
 @Entity
 @Table(name = "attachments")
 public class Attachment {

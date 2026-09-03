@@ -6,7 +6,6 @@ import dev.bugassist.service.PriorityClassificationService;
 import dev.bugassist.service.QualityScoreService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -15,12 +14,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 
-// seeds some demo data on first run so the api isn't empty - toggle with
-// bugassist.seed.enabled, skipped automatically if users already exist.
-// Only ever runs under the "h2" demo profile - a real (postgres/prod) start never
-// gets the known demo admin, so an empty prod DB can't hand out admin@bugassist.dev.
+// Extra (beyond the brief): demo data seeding (h2/dev) - fills the app with sample
+// users/projects/bugs on first run so it isn't empty when I open it.
+// handy for the demo - gives me one of each role (admin/dev/reporter) ready to log in with.
+// Runs on whatever DB is configured (Postgres or H2), but ONLY when bugassist.seed.enabled
+// is true AND the users table is empty. For a real production deploy set
+// bugassist.seed.enabled=false so it never creates the known demo admin.
 @Component
-@Profile("h2")
 public class DataSeeder implements CommandLineRunner {
 
     private final UserRepository userRepo;

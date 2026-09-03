@@ -31,6 +31,8 @@ class AuthServiceSecurityTest {
     private AuthenticationManager authManager;
     private OtpService otpService;
     private InviteCodeRepository inviteRepo;
+    private GoogleAuthService googleAuthService;
+    private NotificationService notificationService;
     private AuthService auth;
 
     @BeforeEach
@@ -41,7 +43,10 @@ class AuthServiceSecurityTest {
         authManager = mock(AuthenticationManager.class);
         otpService = mock(OtpService.class);
         inviteRepo = mock(InviteCodeRepository.class);
-        auth = new AuthService(userRepo, encoder, jwtService, authManager, otpService, inviteRepo);
+        googleAuthService = mock(GoogleAuthService.class);
+        notificationService = mock(NotificationService.class);
+        auth = new AuthService(userRepo, encoder, jwtService, authManager, otpService, inviteRepo,
+                googleAuthService, notificationService);
         when(encoder.encode(anyString())).thenReturn("hashed");
         when(jwtService.generateToken(any())).thenReturn("token");
     }
@@ -51,12 +56,10 @@ class AuthServiceSecurityTest {
     }
 
     @Test
-    @DisplayName("AUTH-01: a public register that asks for ADMIN still creates a REPORTER")
-    void registerIgnoresClientRole() {
+    @DisplayName("AUTH-01: a public register that asks for ADMIN creates a pending REPORTER")
+    void registerIgnoresClientRoleAndIsPending() {
         when(userRepo.existsByEmailIgnoreCase(anyString())).thenReturn(false);
         when(userRepo.count()).thenReturn(0L);
-        when(otpService.issue(anyString(), eq(OtpPurpose.VERIFY_EMAIL)))
-                .thenReturn(new OtpService.Challenge("eve@x.com", OtpPurpose.VERIFY_EMAIL, "123456"));
 
         auth.register(new RegisterRequest("Eve", "eve@x.com", "secret", Role.ADMIN));
 
@@ -64,6 +67,9 @@ class AuthServiceSecurityTest {
         verify(userRepo).save(saved.capture());
         assertEquals(Role.REPORTER, saved.getValue().getRole(),
                 "public registration must never honour a client-supplied privileged role");
+        assertFalse(saved.getValue().isApproved(), "new sign-ups start pending admin approval");
+        // admins/PMs are notified there's someone to approve
+        verify(notificationService).notifyManagers(anyString(), anyString());
     }
 
     @Test

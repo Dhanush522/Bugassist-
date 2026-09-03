@@ -4,7 +4,7 @@ import dev.bugassist.domain.MembershipChangeRequest;
 
 import java.time.Instant;
 
-// view of a membership change request - doubles as the in-app notification too
+// Essential 2 (team management): view of a membership change request - doubles as the in-app notification too
 public record MembershipRequestDto(
         String id,
         String projectId,

@@ -15,6 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+// Essential 1 + Essential 2: this runs on every request. I pull the Bearer token,
+// figure out who they are, and drop their roles into Spring's security context so
+// the role checks downstream actually have someone to check.
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
 
@@ -32,6 +35,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
 
+        // no Bearer header? just let it through unauthenticated, the endpoint rules decide
         final String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);

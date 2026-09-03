@@ -3,7 +3,7 @@ package dev.bugassist.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-// admin creates this to add/remove someone from a project, but it only actually
+// Essential 2 (team management): admin creates this to add/remove someone from a project, but it only actually
 // takes effect once the target user confirms it
 @Entity
 @Table(name = "membership_change_requests")

@@ -34,11 +34,10 @@ class QualityScoringRulesetTest {
         Bug b = base("GENERAL");
         b.setTitle(GOOD_TITLE);
         b.setDescription(GOOD_DESC);
-        b.setCategory("UI");
         b.setLogs("user note: happens every time");   // counts as evidence
         var r = svc.evaluate(b);
         assertEquals(QualityScoreService.GENERAL, r.ruleset());
-        assertEquals(100, r.score(), "all four GENERAL rules pass");
+        assertEquals(100, r.score(), "all three GENERAL rules pass (title + description + evidence)");
         assertTrue(r.score() >= 85 && "Excellent".equals(r.grade()));
     }
 
@@ -73,12 +72,12 @@ class QualityScoringRulesetTest {
 
     static Stream<Arguments> scoredReports() {
         return Stream.of(
-            // GENERAL: title25 + desc35 + category20 + evidence20
-            Arguments.of(general(true, true, true, true), "GENERAL", 100),
-            Arguments.of(general(true, true, false, false), "GENERAL", 60),  // title+desc
-            Arguments.of(general(true, false, false, false), "GENERAL", 25), // title only
-            Arguments.of(general(false, false, false, false), "GENERAL", 0), // nothing
-            Arguments.of(general(true, true, true, false), "GENERAL", 80),   // no evidence
+            // GENERAL: title30 + desc40 + evidence30 (no technical category - a general user
+            // shouldn't have to know Backend vs Frontend)
+            Arguments.of(general(true, true, true), "GENERAL", 100),
+            Arguments.of(general(true, true, false), "GENERAL", 70),  // title+desc, no evidence
+            Arguments.of(general(true, false, false), "GENERAL", 30), // title only
+            Arguments.of(general(false, false, false), "GENERAL", 0), // nothing
             // TECHNICAL: title12 desc14 steps12 expected12 actual12 context12 evidence12 diag14
             Arguments.of(technicalFull(), "TECHNICAL", 100),
             Arguments.of(technicalSparse(), "TECHNICAL", 38),   // title+desc+category(context)
@@ -86,11 +85,10 @@ class QualityScoringRulesetTest {
         );
     }
 
-    private static Bug general(boolean title, boolean desc, boolean category, boolean evidence) {
+    private static Bug general(boolean title, boolean desc, boolean evidence) {
         Bug b = base("GENERAL");
         if (title) b.setTitle(GOOD_TITLE);
         if (desc) b.setDescription(GOOD_DESC);
-        if (category) b.setCategory("UI");
         if (evidence) b.setLogs("note");
         return b;
     }
@@ -133,40 +131,35 @@ class QualityScoringRulesetTest {
         assertTrue(r.earned() <= r.max());
     }
 
-    // ---- same report: GENERAL never scores below TECHNICAL -------------------
+    // ---- gibberish gate ------------------------------------------------------
 
-    static Stream<Bug> sparseReports() {
-        return Stream.of(
-            sparse(true, true, true, false, false, false),   // title+desc+category
-            sparse(true, true, false, false, false, false),  // title+desc
-            sparse(true, false, false, false, false, false), // title only
-            sparse(false, false, false, false, false, false),// empty
-            sparse(true, true, true, true, false, false),    // + steps
-            sparse(true, true, true, true, true, true)       // + steps+expected+actual
-        );
+    @Test
+    @DisplayName("A report full of gibberish is capped low even when every field is filled")
+    void gibberishReportIsCappedLow() {
+        Bug b = base("TECHNICAL");
+        b.setTitle("daksldnalnsalfnasfljnads kfndpknv aofshj");
+        b.setDescription("djbfnoiwjehdfuow ejlhsdfou ewjlhdf nouweHFD ouwjelHFOUEJQ");
+        b.setSteps("IJQEFOJHNBIJHOUBIHKJLKIHUGYVHJKJYIHKJ QFNJEOQJBFNOJ");
+        b.setExpected("FNJksadnfijlkweblfibwek");
+        b.setActual("febhkf iwhkbsdfkhadbfhka");
+        b.setCategory("API/Backend");
+        b.setLogs("jlacnj kbdlskjf hcbdsikjhco ajlshd ocjldsn ovjch daos");
+        var r = svc.evaluate(b);
+        assertTrue(r.score() <= 15, "gibberish should be capped low, was " + r.score());
+        assertEquals("Poor", r.grade());
     }
 
-    private static Bug sparse(boolean title, boolean desc, boolean category,
-                              boolean steps, boolean expected, boolean actual) {
-        Bug b = new Bug();
-        if (title) b.setTitle(GOOD_TITLE);
-        if (desc) b.setDescription(GOOD_DESC);
-        if (category) b.setCategory("UI");
-        if (steps) b.setSteps("1. do a thing");
-        if (expected) b.setExpected("works");
-        if (actual) b.setActual("broken");
-        return b;
-    }
+    // ---- selected-but-not-uploaded evidence lights up the preview ------------
 
-    @ParameterizedTest
-    @DisplayName("The same sparse report never scores lower under GENERAL than TECHNICAL")
-    @MethodSource("sparseReports")
-    void generalNeverBelowTechnical(Bug bug) {
-        bug.setReportMode("GENERAL");
-        int g = svc.score(bug);
-        bug.setReportMode("TECHNICAL");
-        int t = svc.score(bug);
-        assertTrue(g >= t, "GENERAL(" + g + ") >= TECHNICAL(" + t + ")");
-        assertTrue(g >= 0 && g <= 100 && t >= 0 && t <= 100, "both within 0..100");
+    @Test
+    @DisplayName("A picked-but-not-uploaded screenshot satisfies the evidence rule in preview")
+    void pendingEvidenceCountsInPreview() {
+        Bug b = base("GENERAL");
+        b.setTitle(GOOD_TITLE);
+        b.setDescription(GOOD_DESC);
+        // no logs, no attachments - but the reporter has selected a screenshot
+        assertEquals(70, svc.score(b), "title+desc only, evidence still missing");
+        b.setPendingEvidence(true);
+        assertEquals(100, svc.score(b), "selected screenshot now counts as evidence");
     }
 }

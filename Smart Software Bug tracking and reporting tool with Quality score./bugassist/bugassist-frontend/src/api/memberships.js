@@ -1,7 +1,9 @@
+// Essential 3/4 + Extra: who's on which project. Admin files add/remove requests, the
+// user confirms them, and the confirmations turn up in the notifications bell.
 import client from './client'
 
 export const membershipsApi = {
-  // admin adds/removes someone from a project - this just files the request, the user has to confirm it
+  // admin adds/removes someone from a project - this only files the request, the user still has to confirm it
   requestChange: (projectId, userId, action) =>
     client.post(`/projects/${projectId}/membership`, { userId, action }).then((r) => r.data),
 

@@ -17,6 +17,11 @@ import java.util.List;
 import static dev.bugassist.service.ServiceSupport.currentUser;
 import static dev.bugassist.service.ServiceSupport.parseEnum;
 
+// the big one - the whole bug lifecycle lives here and it wires all the triage services
+// together. Touches most of the essentials, so each method is tagged with its own below.
+// Essential 5/6/7: create a report (validate, score, prioritise)
+// Essential 8: list / get / search    Essential 9: status workflow
+// Essential 10: comments    Essential 11: duplicate linking    Essential 12: triage
 @Service
 public class BugService {
 
@@ -38,9 +43,8 @@ public class BugService {
     private final PgVectorStore pgVectorStore;
     private final PriorityClassifierService priorityClassifier;
     private final MembershipQueryService membershipQuery;
-
-    @Value("${bugassist.auto-assign.enabled:true}")
-    private boolean autoAssignEnabled;
+    private final GibberishGuard gibberishGuard;
+    private final NotificationService notificationService;
 
     /** Reject reports whose prose is mostly gibberish/placeholder text. */
     @Value("${bugassist.gibberish.block:true}")
@@ -64,7 +68,9 @@ public class BugService {
                       EmbeddingService embeddingService,
                       PgVectorStore pgVectorStore,
                       PriorityClassifierService priorityClassifier,
-                      MembershipQueryService membershipQuery) {
+                      MembershipQueryService membershipQuery,
+                      GibberishGuard gibberishGuard,
+                      NotificationService notificationService) {
         this.bugRepo = bugRepo;
         this.userRepo = userRepo;
         this.projectService = projectService;
@@ -83,6 +89,8 @@ public class BugService {
         this.pgVectorStore = pgVectorStore;
         this.priorityClassifier = priorityClassifier;
         this.membershipQuery = membershipQuery;
+        this.gibberishGuard = gibberishGuard;
+        this.notificationService = notificationService;
     }
 
     private String embedText(Bug b) {
@@ -97,7 +105,7 @@ public class BugService {
         }
     }
 
-    /** Admin: backfill pgvector embeddings for all bugs. Returns how many were indexed. */
+    // Optional (stretch): admin job to backfill pgvector embeddings for every bug. Returns the count.
     @Transactional(readOnly = true)
     public int reindexEmbeddings() {
         requireAdmin();
@@ -115,6 +123,9 @@ public class BugService {
     }
 
     // ---------- creation ----------
+    // Essential 5/6/7: the whole submit path - project access check, missing-info gate,
+    // gibberish reject, then quality score + priority before it saves
+    // Extra (beyond the brief): the members-first project access check + gibberish strike
     @Transactional
     public BugDto create(CreateBugRequest req) {
         User me = currentUser();
@@ -152,25 +163,23 @@ public class BugService {
                             .map(f -> new FieldDto(f.key(), f.label())).toList()));
         }
 
-        // gibberish reports still go through but count as a strike; 3 in a row blocks
-        // the account and emails admins. A decent report resets the counter.
+        // gibberish/placeholder reports are rejected outright and count as a strike; 3 of them
+        // blocks the account (and emails admins). A decent report clears the counter. The strike
+        // is committed in its own transaction (GibberishGuard) so rejecting this report doesn't
+        // roll the strike back too.
         if (gibberishBlock) {
             String prose = trim(bug.getTitle()) + " " + trim(bug.getDescription()) + " " + trim(bug.getSteps());
             if (GibberishDetector.looksGibberish(prose, 0.4)) {
-                me.setGibberishStrikes(me.getGibberishStrikes() + 1);
-                if (me.getGibberishStrikes() >= 3) {
-                    me.setBlocked(true);
-                    for (User admin : userRepo.findByRole(Role.ADMIN)) {
-                        notify(admin, "A user has been blocked for repeated invalid reports",
-                                "The account " + me.getName() + " (" + me.getEmail() + ", id " + me.getId()
-                                + ") has been automatically blocked after " + me.getGibberishStrikes()
-                                + " unreadable / placeholder bug reports. Review and unblock if appropriate.");
-                    }
+                GibberishGuard.Result res = gibberishGuard.strike(me.getId());
+                if (res.blocked()) {
+                    throw ApiException.forbidden("Your account has been blocked after repeated invalid or "
+                            + "gibberish reports. Please contact an administrator.");
                 }
-                userRepo.save(me);
-            } else if (me.getGibberishStrikes() > 0) {
-                me.setGibberishStrikes(0);
-                userRepo.save(me);
+                throw ApiException.badRequest("This report looks like gibberish or placeholder text. "
+                        + "Please describe the actual problem — what happened, what you expected, and how to "
+                        + "reproduce it. (Warning " + res.strikes() + " of 3 before your account is blocked.)");
+            } else {
+                gibberishGuard.clear(me.getId());
             }
         }
 
@@ -186,7 +195,8 @@ public class BugService {
         saved.getActivities().add(new Activity(saved, me, "created", "Bug reported"));
         saved = bugRepo.save(saved);
         indexEmbedding(saved);   // optional pgvector index (no-op unless enabled)
-        saved = autoAllocate(saved, me);   // automatic developer allocation (anti-bounce guarded)
+        // no auto-assignment - a new bug waits in the triage queue until a project manager or
+        // admin assigns it. The triage panel still SUGGESTS developers to help them choose.
         return BugDto.from(saved);
     }
 
@@ -199,39 +209,20 @@ public class BugService {
         return priorityService.classify(bug).level();
     }
 
-    // auto-assigns to the top suggested dev when routing is confident enough,
-    // otherwise just leaves it in the triage queue instead of risking a bad assignment
-    private Bug autoAllocate(Bug bug, User actor) {
-        if (!autoAssignEnabled || bug.getAssignee() != null) return bug;
-        // Only auto-allocate serious bugs; lower-priority ones wait for manual triage.
-        if (bug.getPriority() != Priority.HIGH && bug.getPriority() != Priority.CRITICAL) return bug;
-        var routing = suggestionService.route(bug);
-        if (routing.routeToTriage() || routing.suggestions().isEmpty()) return bug;
-        var top = routing.suggestions().get(0);
-        bug.setAssignee(top.developer());
-        bug.setStatus(BugStatus.TRIAGED);
-        bug.getActivities().add(new Activity(bug, actor, "assign",
-                "Auto-assigned to " + top.developer().getName() + " (" + top.confidence() + "% confidence)"));
-        bug.setUpdatedAt(Instant.now());
-        Bug saved = bugRepo.save(bug);
-        notify(top.developer(), "You were auto-assigned bug \"" + bug.getTitle() + "\"",
-                "BugAssist automatically allocated a " + bug.getPriority().name().toLowerCase()
-                + "-priority bug in " + bug.getProject().getProjectKey() + " to you.");
-        return saved;
-    }
-
     // ---------- reads ----------
+    // Essential 8: the bug list (scoped to what the caller can actually see)
     public List<BugDto> list() {
         // Issue 07 — ADMIN sees all; every other role only bugs in their projects.
         return membershipQuery.accessibleBugs(currentUser()).stream().map(BugDto::from).toList();
     }
 
+    // Essential 8: open one bug by id
     public BugDto get(String id) {
         // Issue 07 — non-admins may only open a bug whose project they can access.
         return BugDto.from(requireAccessibleBug(id));
     }
 
-    /** Live duplicate check for an unsaved candidate (used by the report form). */
+    // Essential 12: live duplicate check for an unsaved report (the form calls this as you type)
     public List<DuplicateMatchDto> checkDuplicates(CreateBugRequest req) {
         Bug candidate = new Bug();
         candidate.setTitle(trim(req.title()));
@@ -246,7 +237,7 @@ public class BugService {
                 .toList();
     }
 
-    /** Quality breakdown for an unsaved candidate. */
+    // Essential 7: live quality breakdown for an unsaved report (drives the checklist on the form)
     public QualityDto previewQuality(CreateBugRequest req) {
         Bug candidate = new Bug();
         candidate.setTitle(trim(req.title()));
@@ -262,11 +253,16 @@ public class BugService {
         // Carry the selected "Who is reporting?" mode so the live checklist matches
         // the rule set (GENERAL vs TECHNICAL) that will actually score the report.
         candidate.setReportMode("GENERAL".equalsIgnoreCase(req.reportMode()) ? "GENERAL" : "TECHNICAL");
+        // a screenshot the reporter has already picked (not uploaded yet) still lights up the
+        // evidence rule in the live preview
+        candidate.setPendingEvidence(req.hasEvidence());
         var r = qualityService.evaluate(candidate);
         return toQualityDto(r);
     }
 
     // ---------- triage panel ----------
+    // Essential 12 + Desirable 4: bundles priority, de-inflation, dev suggestions and
+    // duplicate/contrast analysis (all with their reasons) for the triage screen
     public TriageDto triage(String id) {
         Bug bug = requireAccessibleBug(id);
         var pr = priorityService.classify(bug);
@@ -305,7 +301,7 @@ public class BugService {
         return new TriageDto(priority, deinflation, suggestions, routingDto, duplicates, contrasts);
     }
 
-    // compares this bug against another one field by field
+    // Essential 12 + Desirable 4: compares this bug against another one field by field
     public ContrastiveDto contrast(String id, String otherId) {
         Bug bug = requireAccessibleBug(id);
         Bug other = requireAccessibleBug(otherId);
@@ -323,6 +319,7 @@ public class BugService {
     }
 
     // ---------- adaptive interview ----------
+    // Extra (beyond the brief): pulls the follow-up questions for a bug (reporter can only run it on their own)
     public InterviewDto interview(String id) {
         Bug bug = requireAccessibleBug(id);
         User me = currentUser();
@@ -344,6 +341,7 @@ public class BugService {
         return new InterviewDto(category, dtos);
     }
 
+    // Extra: saves the interview answers, appends them to the report and re-scores it
     @Transactional
     public InterviewResultDto submitInterview(String id, List<InterviewAnswerDto> answers) {
         Bug bug = requireAccessibleBug(id);
@@ -372,6 +370,7 @@ public class BugService {
     }
 
     // ---------- contrastive actions ----------
+    // Essential 11 (sibling of duplicate-linking): link two reports as "related", not the same bug
     @Transactional
     public BugDto markRelated(String id, String otherId) {
         requireDeveloperOrAdmin();
@@ -388,6 +387,7 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
+    // Essential 10: posts a "need more info" comment back to the reporter
     @Transactional
     public BugDto requestInfo(String id, String message) {
         requireDeveloperOrAdmin();
@@ -403,11 +403,13 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
+    // Essential 7: quality breakdown for a saved bug
     public QualityDto quality(String id) {
         return toQualityDto(qualityService.evaluate(requireAccessibleBug(id)));
     }
 
     // ---------- actions (developer / admin) ----------
+    // Essential 9: status update workflow (logs it + emails the reporter)
     @Transactional
     public BugDto updateStatus(String id, String statusStr) {
         requireDeveloperOrAdmin();
@@ -423,6 +425,7 @@ public class BugService {
         return dto;
     }
 
+    // Essential 12 (acting on the suggestion): assign a dev - only one who's on this project
     @Transactional
     public BugDto assign(String id, String developerId) {
         requireManager();
@@ -448,11 +451,15 @@ public class BugService {
             notify(dev, "You were assigned bug \"" + bug.getTitle() + "\"",
                     "You have been assigned a " + bug.getPriority().name().toLowerCase()
                     + "-priority bug in " + bug.getProject().getProjectKey() + ".");
+            // in-app bell too, so the developer sees it even when email is off (demo mode)
+            notificationService.notify(dev,
+                    "You were assigned \"" + bug.getTitle() + "\" in " + bug.getProject().getProjectKey(), "/bugs");
         }
         bug.setUpdatedAt(Instant.now());
         return BugDto.from(bugRepo.save(bug));
     }
 
+    // Essential 10: add a comment (and ping the reporter if it wasn't them)
     @Transactional
     public BugDto addComment(String id, String text) {
         requireDeveloperOrAdmin();
@@ -471,6 +478,7 @@ public class BugService {
     }
 
     // ---------- external tracker link (GitHub / GitLab) ----------
+    // Optional (stretch): GitHub/GitLab external tracker link
     @Transactional
     public BugDto setExternalLink(String id, String url) {
         requireDeveloperOrAdmin();
@@ -487,6 +495,7 @@ public class BugService {
     }
 
     // ---------- CSV export ----------
+    // Optional (stretch): CSV export (same project scoping as list so it can't leak other projects)
     public String exportCsv() {
         // Same project scoping as list() so an export can never leak other projects' bugs.
         List<Bug> bugs = membershipQuery.accessibleBugs(currentUser());
@@ -517,6 +526,7 @@ public class BugService {
         return (s.contains(",") || s.contains("\"") || s.contains("\n")) ? "\"" + s + "\"" : s;
     }
 
+    // Essential 11: admin marks this report as a duplicate of an original and links them
     @Transactional
     public BugDto markDuplicate(String id, String originalId) {
         requireAdmin();
@@ -531,6 +541,7 @@ public class BugService {
     }
 
     // ---------- summarisation (LLM, with rule-based fallback) ----------
+    // Extra (beyond the brief): one-paragraph summary of the report + discussion for whoever picks it up
     public SummaryDto summarise(String id) {
         Bug bug = requireAccessibleBug(id);
         User me = currentUser();
@@ -583,6 +594,7 @@ public class BugService {
     // ---------- file evidence ----------
     public record AttachmentContent(byte[] data, String contentType, String filename) { }
 
+    // Essential 5: attach screenshot/file evidence (re-scores quality since evidence counts)
     @Transactional
     public BugDto addAttachment(String id, MultipartFile file) {
         Bug bug = requireAccessibleBug(id);
@@ -602,6 +614,7 @@ public class BugService {
         return BugDto.from(bugRepo.save(bug));
     }
 
+    // Essential 5: download/view a piece of evidence back
     public AttachmentContent readAttachment(String bugId, String attachmentId) {
         Bug bug = requireAccessibleBug(bugId);
         User me = currentUser();

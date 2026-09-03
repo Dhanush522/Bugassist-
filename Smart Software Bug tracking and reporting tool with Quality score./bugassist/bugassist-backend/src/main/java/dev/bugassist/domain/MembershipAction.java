@@ -1,4 +1,4 @@
 package dev.bugassist.domain;
 
-// add or remove someone from a project
+// Essential 2 (team management): add or remove someone from a project
 public enum MembershipAction { ADD, REMOVE }

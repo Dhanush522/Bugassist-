@@ -19,6 +19,7 @@ import java.util.Locale;
 
 // membership changes aren't silent - an admin's add/remove creates a PENDING request
 // and notifies the user (email + in-app); it only actually applies once they confirm.
+// Extra (beyond the brief): project membership + the confirm-before-it-applies approval flow
 @Service
 public class MembershipService {
 
@@ -30,16 +31,19 @@ public class MembershipService {
     private final ProjectMembershipRepository membershipRepo;
     private final MembershipChangeRequestRepository requestRepo;
     private final MailService mailService;
+    private final NotificationService notificationService;
 
     public MembershipService(ProjectRepository projectRepo, UserRepository userRepo,
                              ProjectMembershipRepository membershipRepo,
                              MembershipChangeRequestRepository requestRepo,
-                             MailService mailService) {
+                             MailService mailService,
+                             NotificationService notificationService) {
         this.projectRepo = projectRepo;
         this.userRepo = userRepo;
         this.membershipRepo = membershipRepo;
         this.requestRepo = requestRepo;
         this.mailService = mailService;
+        this.notificationService = notificationService;
     }
 
     // ---------- admin: request a change ----------
@@ -112,6 +116,10 @@ public class MembershipService {
             if (!membershipRepo.existsByUserAndProject(user, project)) {
                 membershipRepo.save(new ProjectMembership(user, project));
             }
+            // let the admins/PMs know a new member actually joined this project
+            notificationService.notifyManagers(
+                    user.getName() + " joined " + project.getName() + " (" + project.getProjectKey() + ")",
+                    "/team");
         } else {
             if (membershipRepo.existsByUserAndProject(user, project)) {
                 membershipRepo.deleteByUserAndProject(user, project);

@@ -1,4 +1,4 @@
 package dev.bugassist.domain;
 
-// states a membership change request goes through
+// Essential 2 (team management): states a membership change request goes through
 public enum MembershipStatus { PENDING, CONFIRMED, DECLINED }
