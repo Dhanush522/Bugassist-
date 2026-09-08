@@ -19,7 +19,7 @@ public class ProjectController {
     @GetMapping
     public List<ProjectDto> list() { return projectService.list(); }
 
-    // Essential 3: create a project - admin-only, enforced in SecurityConfig
+    // Essential 3: create a project - admin, project manager, enforced in SecurityConfig
     @PostMapping
     public ProjectDto create(@Valid @RequestBody CreateProjectRequest req) {
         return projectService.create(req);

@@ -14,7 +14,7 @@ public final class ServiceSupport {
     // "manager" = ADMIN or PROJECT_MANAGER - can manage projects/users/assignments and
     // see org-wide analytics. PROJECT_MANAGER is still limited by guardManagedTarget below.
     public static boolean isManager(Role role) {
-        return role == Role.ADMIN || role == Role.PROJECT_MANAGER;
+        return role == Role.ADMIN || role == Role.PROJECT_MANAGER ;
     }
 
     // stops a PROJECT_MANAGER from touching an ADMIN or another PROJECT_MANAGER account -

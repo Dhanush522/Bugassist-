@@ -44,6 +44,7 @@ const NAV_BY_ROLE = {
   REPORTER: [
     { to: '/', label: 'Dashboard', icon: 'dash', end: true },
     { to: '/bugs', label: 'My Reports', icon: 'bug' },
+   
     { to: '/report', label: 'Report a Bug', icon: 'plus' },
   ],
 }

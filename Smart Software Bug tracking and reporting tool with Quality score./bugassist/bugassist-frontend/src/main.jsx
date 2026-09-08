@@ -45,7 +45,7 @@ function App() {
       <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="bugs" element={<BugList />} />
-        <Route path="board" element={<RequireRole roles={['ADMIN', 'DEVELOPER', 'TESTER']}><Board /></RequireRole>} />
+        <Route path="board" element={<RequireRole roles={['ADMIN', 'DEVELOPER']}><Board /></RequireRole>} />
         <Route path="report" element={<ReportForm />} />
         <Route path="projects" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Projects /></RequireRole>} />
         <Route path="team" element={<RequireRole roles={['ADMIN', 'PROJECT_MANAGER']}><Team /></RequireRole>} />

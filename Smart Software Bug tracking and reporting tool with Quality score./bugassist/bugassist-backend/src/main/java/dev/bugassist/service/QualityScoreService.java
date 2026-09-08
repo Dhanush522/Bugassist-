@@ -69,7 +69,7 @@ public class QualityScoreService {
 
     // TECHNICAL: the full checklist for a technical reporter
     private final List<Rule> technicalRules = List.of(
-        new Rule("title",       "Clear title present",                 12, b -> has(b.getTitle(), 8)),
+        new Rule("title",       "Clear title present",                 12, b -> has(b.getTitle(), 14)),
         new Rule("description", "Understandable problem statement",    14, QualityScoreService::understandable),
         new Rule("steps",       "Reproduction steps provided",         12, b -> lines(b.getSteps()) >= 1),
         new Rule("expected",    "Expected result provided",            12, b -> has(b.getExpected(), 4)),

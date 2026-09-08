@@ -200,7 +200,7 @@ public class BugService {
         return BugDto.from(saved);
     }
 
-    // uses the trained ML classifier if configured, otherwise falls back to the rule set
+    // Rule Based Priority Classification
     private Priority classifyPriority(Bug bug) {
         if ("ml".equalsIgnoreCase(priorityModel) && priorityClassifier.isTrained()) {
             String text = trim(bug.getTitle()) + " " + trim(bug.getDescription());
@@ -649,7 +649,8 @@ public class BugService {
 
     private void requireDeveloperOrAdmin() {
         Role r = currentUser().getRole();
-        if (r != Role.DEVELOPER && r != Role.ADMIN) {
+    
+        if (r != Role.DEVELOPER  && r != Role.ADMIN ) {
             throw ApiException.forbidden("Requires developer or admin role.");
         }
     }

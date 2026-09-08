@@ -158,7 +158,7 @@ export default function BugDetail({ bugId, onClose, onChanged }) {
               </button>
               {summary && (
                 <span style={{ fontSize: 11, color: 'var(--faint)' }}>
-                  {summary.aiGenerated ? 'AI (local Ollama)' : 'rule-based summary'}
+                  {summary.aiGenerated ? 'BUG SUMMARY' : 'rule-based summary'}
                 </span>
               )}
             </div>
